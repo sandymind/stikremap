@@ -148,6 +148,21 @@ impl Pembaruan {
 mod tests {
     use super::*;
     use serde_json::json;
+    /// Dijalankan sendirian karena mengubah variabel lingkungan: cargo test unduhan_besar -- --ignored
+    #[test] #[ignore] fn unduhan_besar() {
+        let isi: Vec<u8> = (0..22_000_000u32).map(|i| (i ^ (i >> 9)) as u8).collect();
+        let s = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let asal = format!("http://{}", s.local_addr().unwrap());
+        std::env::set_var("STIKREMAP_RELEASES_API", format!("{asal}/rilis"));
+        let kirim = isi.clone();
+        std::thread::spawn(move || { let (mut c, _) = s.accept().unwrap(); let _ = c.read(&mut [0; 4096]); write!(c, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", kirim.len()).unwrap(); c.write_all(&kirim).unwrap(); });
+        let r = Rilis { versi: "9".into(), halaman: String::new(), unduh: format!("{asal}/a.exe"), sha: Sha256::digest(&isi).iter().map(|b| format!("{b:02x}")).collect(), ukuran: isi.len() as u64 };
+        let f = std::env::temp_dir().join(format!("stikremap-besar-{}", std::process::id()));
+        let h = unduh(&r, &f, |_| {});
+        let sama = fs::read(&f).unwrap() == isi;
+        let _ = fs::remove_file(&f);
+        h.unwrap(); assert!(sama);
+    }
     fn rilis(tag: &str, url: &str, digest: &str) -> serde_json::Value {
         json!({"tag_name": tag, "html_url": "https://jahat.example/x", "assets": [{"name": "baca.txt"}, {"name": "StikRemap.exe", "browser_download_url": url, "digest": digest, "size": 5}]})
     }

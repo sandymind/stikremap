@@ -20,10 +20,10 @@ fn gambar(ui: &mut egui::Ui, t: &Option<TextureHandle>, lebar: f32, warna: Color
     if let Some(t) = t { let u = t.resolution_vec2(); ui.add(egui::Image::new((t.id(), Vec2::new(lebar, lebar * u.y / u.x))).tint(warna)); }
 }
 
-pub struct Tentang { pub buka: bool, qris: bool, logo: Option<TextureHandle>, ikon: Option<TextureHandle>, gambar_qris: Option<TextureHandle> }
+pub struct Tentang { pub buka: bool, qris: bool, lisensi: bool, logo: Option<TextureHandle>, ikon: Option<TextureHandle>, gambar_qris: Option<TextureHandle> }
 
 impl Tentang {
-    pub fn baru(ctx: &egui::Context) -> Self { Tentang { buka: true, qris: false, logo: muat(ctx, "logo", LOGO, 200.0), ikon: muat(ctx, "ikon", IKON, 30.0), gambar_qris: None } }
+    pub fn baru(ctx: &egui::Context) -> Self { Tentang { buka: true, qris: false, lisensi: false, logo: muat(ctx, "logo", LOGO, 200.0), ikon: muat(ctx, "ikon", IKON, 30.0), gambar_qris: None } }
 
     pub fn tampil(&mut self, ctx: &egui::Context, p: &Pembaruan) {
         if !self.buka { return; }
@@ -48,12 +48,24 @@ impl Tentang {
                 if tombol(ui, tl("Support via QRIS", "Dukung via QRIS"), Some((Color32::from_rgb(232, 35, 47), Color32::WHITE))) { self.qris = true; }
                 ui.add_space(6.0);
                 ui.weak(tl("© 2026 Sandy Mind · Made in Palu", "© 2026 Sandy Mind · Dibuat di Palu"));
+                if ui.link(tl("Driver licenses", "Lisensi driver")).clicked() { self.lisensi = true; }
                 ui.add_space(4.0);
                 ui.button(tl("Close", "Tutup")).clicked()
             }).inner
         });
-        if !self.qris && (r.inner || r.should_close()) { self.buka = false; }
+        if !self.qris && !self.lisensi && (r.inner || r.should_close()) { self.buka = false; }
         if self.qris { self.tampil_qris(ctx); }
+        if self.lisensi { self.tampil_lisensi(ctx); }
+    }
+
+    fn tampil_lisensi(&mut self, ctx: &egui::Context) {
+        let r = egui::Modal::new(egui::Id::unique("lisensi")).show(ctx, |ui| {
+            ui.set_width(560.0);
+            ui.label(tl("StikRemap includes the original installers of these drivers by Nefarius Software Solutions e.U.", "StikRemap menyertakan pemasang asli kedua driver ini, buatan Nefarius Software Solutions e.U."));
+            egui::ScrollArea::vertical().max_height((ctx.content_rect().height() - 180.0).clamp(150.0, 480.0)).show(ui, |ui| for (n, t) in stik_remap::driver::LISENSI { ui.strong(n); ui.label(RichText::new(t).size(11.0)); ui.separator(); });
+            ui.button(tl("Back", "Kembali")).clicked()
+        });
+        if r.inner || r.should_close() { self.lisensi = false; }
     }
 
     fn tampil_qris(&mut self, ctx: &egui::Context) {

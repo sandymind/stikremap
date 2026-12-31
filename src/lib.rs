@@ -3,6 +3,7 @@ pub mod bahasa;
 pub mod beritahu;
 pub mod bluetooth;
 pub mod drift;
+pub mod driver;
 pub mod hid;
 pub mod hidhide;
 pub mod konfig;

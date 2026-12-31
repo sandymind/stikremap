@@ -28,9 +28,11 @@ Windows 10/11 (64-bit) · satu file exe, tanpa instalasi · English dan Indonesi
 
 ## Cara memasang
 
-1. Pasang [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest). Driver ini **wajib**, karena StikRemap membuat stik Xbox virtual.
-2. Pasang [HidHide](https://github.com/nefarius/HidHide/releases/latest), lalu restart PC. Ini **disarankan**, supaya game tidak melihat stik asli dan stik virtual sekaligus.
-3. Unduh [StikRemap.exe](https://github.com/sandymind/stikremap/releases/latest/download/StikRemap.exe), simpan di folder biasa seperti Documents, lalu buka. Pengaturannya disimpan di folder yang sama.
+1. Unduh [StikRemap.exe](https://github.com/sandymind/stikremap/releases/latest/download/StikRemap.exe), taruh di folder biasa seperti Documents, lalu buka. Pengaturannya disimpan di folder yang sama.
+2. Kalau drivernya belum ada, klik **Pasang driver** dan izinkan saat Windows bertanya. Tidak perlu mengunduh apa pun lagi.
+3. Nyalakan ulang PC sekali.
+
+StikRemap menyertakan pemasang asli dua driver: [ViGEmBus](https://github.com/nefarius/ViGEmBus) untuk membuat stik Xbox virtual (**wajib**), dan [HidHide](https://github.com/nefarius/HidHide) supaya game tidak melihat stik asli dan stik virtual sekaligus (**disarankan**). Kalau sudah terpasang, StikRemap memakai yang ada. Keduanya bisa dihapus kapan saja lewat Setelan Windows > Aplikasi.
 
 Kalau muncul *"Windows protected your PC"*, klik **More info → Run anyway**. Exe ini belum memakai tanda tangan digital.
 
@@ -56,6 +58,10 @@ cargo test
 ```
 
 `cargo run --example uji` menguji perbaikan tombol dari ujung ke ujung dengan stik virtual (butuh ViGEmBus).
+
+## Perangkat lunak pihak ketiga
+
+[ViGEmBus](https://github.com/nefarius/ViGEmBus) 1.22.0 ([BSD-3-Clause](assets/driver/LICENSE-ViGEmBus.txt)) dan [HidHide](https://github.com/nefarius/HidHide) 1.5.230 ([MIT](assets/driver/LICENSE-HidHide.txt)) buatan Nefarius Software Solutions e.U. disertakan tanpa diubah. StikRemap tidak berafiliasi dengan mereka.
 
 ---
 

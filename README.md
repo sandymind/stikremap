@@ -28,9 +28,11 @@ Windows 10/11 (64-bit) · one exe file, no installer · English and Indonesian
 
 ## Installing
 
-1. Install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest). This driver is **required**, because StikRemap creates a virtual Xbox controller.
-2. Install [HidHide](https://github.com/nefarius/HidHide/releases/latest), then restart the PC. This is **recommended**, so games don't see the real and the virtual controller at the same time.
-3. Download [StikRemap.exe](https://github.com/sandymind/stikremap/releases/latest/download/StikRemap.exe), put it in a normal folder such as Documents, and open it. Its settings are saved in the same folder.
+1. Download [StikRemap.exe](https://github.com/sandymind/stikremap/releases/latest/download/StikRemap.exe), put it in a normal folder such as Documents, and open it. Its settings are saved in the same folder.
+2. If the drivers are not installed yet, click **Install drivers** and allow it when Windows asks. No extra downloads needed.
+3. Restart the PC once.
+
+StikRemap includes the original installers of two drivers: [ViGEmBus](https://github.com/nefarius/ViGEmBus) creates the virtual Xbox controller (**required**), and [HidHide](https://github.com/nefarius/HidHide) keeps games from seeing the real and the virtual controller at the same time (**recommended**). If you already have them, StikRemap uses what is installed. You can remove them any time from Windows Settings > Apps.
 
 If *"Windows protected your PC"* appears, click **More info → Run anyway**. The exe is not code-signed yet.
 
@@ -56,6 +58,10 @@ cargo test
 ```
 
 `cargo run --example uji` tests button fixing end to end with a virtual controller (needs ViGEmBus).
+
+## Third-party software
+
+[ViGEmBus](https://github.com/nefarius/ViGEmBus) 1.22.0 ([BSD-3-Clause](assets/driver/LICENSE-ViGEmBus.txt)) and [HidHide](https://github.com/nefarius/HidHide) 1.5.230 ([MIT](assets/driver/LICENSE-HidHide.txt)) by Nefarius Software Solutions e.U. are included unmodified. StikRemap is not affiliated with them.
 
 ---
 

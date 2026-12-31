@@ -5,11 +5,9 @@ use stik_remap::{bahasa::{self, tl}, tr};
 use eframe::egui::{self, Align, Color32, Layout, RichText, Stroke, Vec2};
 use panel::{Kebundaran, BIRU, HIJAU};
 use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{mpsc, Arc, Mutex}, time::{Duration, Instant}};
-use stik_remap::{baca, beritahu::{Pantau, Pemberitahu}, bluetooth, drift::{Drift, Tahap, Tingkat}, getar, hid::{self, Hid, Info, Tata}, hidhide, id_slot, konfig::{self, Konfig, Profil}, label, mesin::{slot_kita, Mesin, Status, Sumber}, nama, pembaruan::{Keadaan, Pembaruan, BISA_JALAN, VERSI}, slot_terisi, Aturan, Stik, TOMBOL};
+use stik_remap::{baca, beritahu::{Pantau, Pemberitahu}, bluetooth, drift::{Drift, Tahap, Tingkat}, driver, getar, hid::{self, Hid, Info, Tata}, hidhide, id_slot, konfig::{self, Konfig, Profil}, label, mesin::{slot_kita, Mesin, Status, Sumber}, nama, pembaruan::{Keadaan, Pembaruan, BISA_JALAN, VERSI}, slot_terisi, Aturan, Stik, TOMBOL};
 
 const MERAH: Color32 = Color32::from_rgb(214, 69, 65);
-const URL_VIGEM: &str = "https://github.com/nefarius/ViGEmBus/releases/latest";
-const URL_HIDHIDE: &str = "https://github.com/nefarius/HidHide/releases/latest";
 
 struct Rekam { baris: usize, bit: u32 }
 
@@ -63,6 +61,8 @@ struct Aplikasi {
     pemindai: mpsc::Receiver<Vec<Info>>, perangkat: Vec<Info>, pembaca: Vec<Arc<Hid>>, pilih_perangkat: Option<String>,
     hasil_cek: Option<mpsc::Receiver<Result<String, String>>>, cek_lagi: Option<Instant>, tersembunyi: String, asing_sejak: Option<Instant>,
     ada_vigem: bool, ada_hidhide: bool, pesan: Option<String>, kabar: Option<String>,
+    /// Pemasangan driver yang sedang berjalan, dan apakah Windows perlu dinyalakan ulang sesudahnya.
+    pasang_driver: Option<mpsc::Receiver<Result<Option<driver::Hasil>, String>>>, perlu_restart: bool, driver_gagal: bool,
     menutup: bool,
     lihat_keluar: bool, kebundaran: Option<Kebundaran>, drift: Option<Drift>,
     /// Salinan pengaturan untuk utas pemindai, yang tetap berjalan saat jendela di-minimize.
@@ -75,7 +75,7 @@ impl Aplikasi {
     fn baru(ctx: &egui::Context, diperbarui: bool) -> Self {
         let file = konfig::lokasi();
         let (konfig, mut pesan) = konfig::muat(&file);
-        let ada_hidhide = hidhide::cli().is_some();
+        let ada_hidhide = cek_hidhide();
         if ada_hidhide { if let Err(e) = hidhide::izinkan_diri() { pesan = Some(e); } }
         let (kirim, pemindai) = mpsc::channel();
         let untuk_notif = Arc::new(Mutex::new(konfig.clone()));
@@ -100,7 +100,7 @@ impl Aplikasi {
             pilihan: None, slot_lama: [false; 4], id_slot: [(0, 0); 4], pernah: 0, rekam: None, kenali: None,
             pemindai, perangkat: vec![], pembaca: vec![], pilih_perangkat: None,
             hasil_cek: None, cek_lagi: None, tersembunyi: String::new(), asing_sejak: None,
-            ada_vigem: vigem_client::Client::connect().is_ok(), ada_hidhide, pesan, kabar: None,
+            ada_vigem: cek_vigem(), ada_hidhide, pesan, kabar: None, pasang_driver: None, perlu_restart: false, driver_gagal: false,
             menutup: false, lihat_keluar: true, kebundaran: None, drift: None, untuk_notif, getar: None,
         };
         if diperbarui && a.pesan.is_none() { a.kabar = Some(tr!("StikRemap has been updated to version {VERSI}.", "StikRemap sudah diperbarui ke versi {VERSI}.")); }
@@ -295,7 +295,40 @@ impl Aplikasi {
             self.hasil_cek = None;
             match h { Ok(p) => self.tersembunyi = p, Err(e) => self.pesan = Some(e) }
         }
+        if let Some(h) = self.pasang_driver.as_ref().and_then(|r| r.try_recv().ok()) { self.selesai_pasang_driver(h); }
         if self.konfig != self.tersimpan && self.ubah_terakhir.elapsed() > Duration::from_millis(600) { self.simpan(); }
+    }
+
+    fn mulai_pasang_driver(&mut self) {
+        let perlu: Vec<&'static str> = driver::PAKET.iter().zip([cek_vigem(), cek_hidhide()]).filter(|p| !p.1).map(|p| p.0.kunci).collect();
+        if perlu.is_empty() || self.pasang_driver.is_some() { return; }
+        self.pesan = None;
+        let (kirim, terima) = mpsc::channel();
+        std::thread::spawn(move || kirim.send(driver::pasang(&perlu)));
+        self.pasang_driver = Some(terima);
+    }
+
+    fn selesai_pasang_driver(&mut self, h: Result<Option<driver::Hasil>, String>) {
+        self.pasang_driver = None;
+        match h {
+            Ok(None) => self.pesan = Some(tl("Drivers were not installed because Windows permission was declined.", "Driver belum dipasang karena izin Windows ditolak.").into()),
+            Err(e) => self.pesan = Some(e),
+            Ok(Some(h)) => {
+                self.ada_vigem = cek_vigem();
+                // HidHide baru dipakai setelah Windows dinyalakan ulang.
+                self.perlu_restart |= h.restart;
+                self.pesan = h.galat();
+                self.driver_gagal = self.pesan.is_some();
+                if self.pesan.is_none() && !self.perlu_restart { self.kabar = Some(tl("Drivers installed.", "Driver sudah terpasang.").into()); }
+            }
+        }
+    }
+
+    /// Satu tombol untuk semua driver yang belum ada.
+    fn tombol_driver(&mut self, ui: &mut egui::Ui) {
+        if self.pasang_driver.is_some() { ui.spinner(); ui.label(tl("Installing drivers. This can take a few minutes...", "Memasang driver. Bisa beberapa menit...")); return; }
+        if ui.add(egui::Button::new(RichText::new(tl("Install drivers", "Pasang driver")).color(Color32::WHITE)).fill(BIRU)).on_hover_text(tl("Installs ViGEmBus and HidHide from inside StikRemap, no internet needed. Windows will ask for permission.", "Memasang ViGEmBus dan HidHide dari dalam StikRemap, tanpa internet. Windows akan meminta izin.")).clicked() { self.mulai_pasang_driver(); }
+        if ui.small_button(tl("Check again", "Cek lagi")).clicked() { self.ada_vigem = cek_vigem(); self.ada_hidhide = cek_hidhide(); self.cek_lagi = Some(Instant::now()); }
     }
 
     fn simpan(&mut self) {
@@ -372,11 +405,12 @@ impl Aplikasi {
         if let Some(p) = self.pesan.clone() {
             ui.horizontal_wrapped(|ui| { ui.colored_label(MERAH, p); if ui.small_button(tl("Close", "Tutup")).clicked() { self.pesan = None; } });
         }
-        if !self.ada_vigem {
+        if self.perlu_restart && !self.driver_gagal && self.pasang_driver.is_none() { ui.colored_label(HIJAU, tl("Drivers installed. Restart Windows once to finish.", "Driver sudah terpasang. Nyalakan ulang Windows sekali untuk menyelesaikannya.")); }
+        else if !self.ada_vigem || !self.ada_hidhide {
             ui.horizontal_wrapped(|ui| {
-                ui.colored_label(MERAH, tl("ViGEmBus is not installed. This driver is required to create the virtual controller.", "ViGEmBus belum terpasang. Driver ini wajib untuk membuat stik virtual."));
-                ui.hyperlink_to(tl("Download", "Unduh"), URL_VIGEM);
-                if ui.small_button(tl("Check again", "Cek lagi")).clicked() { self.ada_vigem = vigem_client::Client::connect().is_ok(); }
+                if !self.ada_vigem { ui.colored_label(MERAH, tl("StikRemap needs drivers that are not installed yet.", "StikRemap butuh driver yang belum terpasang.")); }
+                else { ui.label(tl("HidHide is not installed, so games may see two controllers.", "HidHide belum terpasang, jadi game bisa melihat dua stik.")); }
+                self.tombol_driver(ui);
             });
         }
     }
@@ -564,7 +598,6 @@ impl Aplikasi {
         for b in baris.iter().filter(|b| matches!(b.pilihan, Pilihan::X(_))) { ui.weak(tr!("{} is already in Xbox mode, no need to convert it.", "{} sudah mode Xbox, tidak perlu dikonversi.", self.judul(b))); }
         ui.separator();
         ui.add_enabled(self.ada_hidhide, egui::Checkbox::new(&mut self.konfig.sembunyikan_konversi, tl("Hide the real controller while converting, so games see only one", "Sembunyikan stik asli selama dikonversi, supaya game hanya melihat satu stik")));
-        if !self.ada_hidhide { ui.horizontal(|ui| { ui.label(tl("HidHide is not installed, so games may see two controllers.", "HidHide belum terpasang, jadi game bisa melihat dua stik.")); ui.hyperlink_to(tl("Download", "Unduh"), URL_HIDHIDE); }); }
         ui.weak(tl("Easiest way: tick Automatic, open StikRemap first, then turn the controller on. Games will see just one right away.", "Paling mudah: centang Otomatis, buka StikRemap lebih dulu, baru nyalakan stiknya. Game langsung melihat satu stik saja."));
         ui.weak(tl("Button names mixed up? Select the controller in tab 1 and click Identify buttons. The result is used here too.", "Nama tombol tertukar? Pilih stiknya di tab 1, lalu klik Kenali tombol. Hasilnya juga dipakai di sini."));
     }
@@ -656,11 +689,7 @@ impl Aplikasi {
     fn bagian_sembunyi(&mut self, ui: &mut egui::Ui) {
         ui.label(RichText::new(tl("3. Hide the real controller", "3. Sembunyikan stik asli")).size(16.0).strong());
         if !self.ada_hidhide {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(tl("HidHide is not installed, so games may see two controllers.", "HidHide belum terpasang, jadi game bisa melihat dua stik."));
-                ui.hyperlink_to(tl("Download", "Unduh"), URL_HIDHIDE);
-                if ui.small_button(tl("Check again", "Cek lagi")).clicked() { self.ada_hidhide = hidhide::cli().is_some(); self.cek_lagi = Some(Instant::now()); }
-            });
+            ui.label(tl("This needs HidHide. Install the drivers at the top of this window.", "Bagian ini butuh HidHide. Pasang drivernya di bagian atas jendela ini."));
             return;
         }
         let diam = self.perbaikan().is_none();
@@ -822,7 +851,7 @@ fn ikon() -> egui::IconData {
 fn satu_satunya(tunggu: bool) -> bool {
     for _ in 0..if tunggu { 120 } else { 1 } {
         unsafe {
-            let h = CreateMutexW(std::ptr::null(), 0, utf16("StikRemap-tunggal").as_ptr());
+            let h = CreateMutexW(std::ptr::null(), 0, utf16(if pura_pura_kosong() { "StikRemap-uji" } else { "StikRemap-tunggal" }).as_ptr());
             if GetLastError() != 183 { return true; }
             CloseHandle(h);
         }
@@ -831,8 +860,14 @@ fn satu_satunya(tunggu: bool) -> bool {
     false
 }
 
+/// Hanya di build uji: berpura-pura belum ada driver, untuk memeriksa tampilannya.
+fn pura_pura_kosong() -> bool { cfg!(debug_assertions) && std::env::var_os("STIKREMAP_TANPA_DRIVER").is_some() }
+fn cek_vigem() -> bool { !pura_pura_kosong() && vigem_client::Client::connect().is_ok() }
+fn cek_hidhide() -> bool { !pura_pura_kosong() && hidhide::cli().is_some() }
+
 fn main() {
     let arg = std::env::args().nth(1).unwrap_or_default();
+    if arg == driver::PERINTAH { std::process::exit(driver::pasang_sebagai_admin(&std::env::args().nth(2).unwrap_or_default()) as i32); }
     if arg == "--check-start" { std::process::exit(BISA_JALAN); }
     let diperbarui = arg == "--updated";
     bahasa::atur(konfig::bahasa_tersimpan());
