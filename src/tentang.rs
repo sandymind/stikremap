@@ -1,4 +1,5 @@
 //! Pop up "Tentang" yang muncul saat aplikasi dibuka, dengan status update dan tautan dukungan.
+use stik_remap::{bahasa::tl, tr};
 use crate::{BIRU, HIJAU, MERAH};
 use eframe::egui::{self, Align, Color32, ColorImage, Layout, RichText, TextureHandle, Vec2};
 use stik_remap::pembaruan::{Keadaan, Pembaruan, VERSI};
@@ -37,18 +38,18 @@ impl Tentang {
                     gambar(ui, &self.ikon, 30.0, Color32::WHITE);
                     ui.label(RichText::new("StikRemap").size(20.0).strong());
                 });
-                ui.weak(format!("Versi {VERSI}"));
+                ui.weak(tr!("Version {VERSI}", "Versi {VERSI}"));
                 pembaruan(ui, p);
                 ui.add_space(6.0);
-                ui.label("Memindahkan tombol stik yang rusak ke tombol lain, mengubah stik non-Xbox menjadi stik Xbox (XInput), dan menguji tombol serta drift analog.");
+                ui.label(tl("Move a broken controller button to another one, turn non-Xbox controllers into Xbox ones (XInput), and test buttons and stick drift.", "Memindahkan tombol stik yang rusak ke tombol lain, mengubah stik non-Xbox menjadi stik Xbox (XInput), dan menguji tombol serta drift analog."));
                 ui.add_space(8.0);
-                if tombol(ui, "Website Sandy Mind   sandymind.my.id", None) { ui.ctx().open_url(egui::OpenUrl::new_tab("http://sandymind.my.id/")); }
-                if tombol(ui, "Dukung via Saweria", Some((Color32::from_rgb(250, 174, 43), Color32::from_rgb(29, 35, 48)))) { ui.ctx().open_url(egui::OpenUrl::new_tab("https://saweria.co/sandymind")); }
-                if tombol(ui, "Dukung via QRIS", Some((Color32::from_rgb(232, 35, 47), Color32::WHITE))) { self.qris = true; }
+                if tombol(ui, tl("Sandy Mind Website   sandymind.my.id", "Website Sandy Mind   sandymind.my.id"), None) { ui.ctx().open_url(egui::OpenUrl::new_tab("http://sandymind.my.id/")); }
+                if tombol(ui, tl("Support via Saweria", "Dukung via Saweria"), Some((Color32::from_rgb(250, 174, 43), Color32::from_rgb(29, 35, 48)))) { ui.ctx().open_url(egui::OpenUrl::new_tab("https://saweria.co/sandymind")); }
+                if tombol(ui, tl("Support via QRIS", "Dukung via QRIS"), Some((Color32::from_rgb(232, 35, 47), Color32::WHITE))) { self.qris = true; }
                 ui.add_space(6.0);
-                ui.weak("© 2026 Sandy Mind · Dibuat di Palu");
+                ui.weak(tl("© 2026 Sandy Mind · Made in Palu", "© 2026 Sandy Mind · Dibuat di Palu"));
                 ui.add_space(4.0);
-                ui.button("Tutup").clicked()
+                ui.button(tl("Close", "Tutup")).clicked()
             }).inner
         });
         if !self.qris && (r.inner || r.should_close()) { self.buka = false; }
@@ -63,8 +64,8 @@ impl Tentang {
             ui.set_width(lebar.max(300.0));
             ui.vertical_centered(|ui| {
                 gambar(ui, &self.gambar_qris, lebar, Color32::WHITE);
-                ui.weak("Scan pakai e-wallet atau m-banking apa saja. Terima kasih!");
-                ui.button("Kembali").clicked()
+                ui.weak(tl("Scan with any Indonesian e-wallet or banking app. Thank you!", "Scan pakai e-wallet atau m-banking apa saja. Terima kasih!"));
+                ui.button(tl("Back", "Kembali")).clicked()
             }).inner
         });
         if r.inner || r.should_close() { self.qris = false; }
@@ -81,22 +82,22 @@ fn tombol(ui: &mut egui::Ui, teks: &str, warna: Option<(Color32, Color32)>) -> b
 
 pub fn pembaruan(ui: &mut egui::Ui, p: &Pembaruan) {
     match p.keadaan() {
-        Keadaan::Mengecek => { ui.weak("Mengecek update..."); }
+        Keadaan::Mengecek => { ui.weak(tl("Checking for updates...", "Mengecek update...")); }
         k @ (Keadaan::Terbaru | Keadaan::GagalCek) => {
-            let (t, w) = if k == Keadaan::Terbaru { ("Anda memakai versi terbaru", HIJAU) } else { ("Tidak bisa mengecek update. Periksa internet.", MERAH) };
+            let (t, w) = if k == Keadaan::Terbaru { (tl("You have the latest version", "Anda memakai versi terbaru"), HIJAU) } else { (tl("Couldn't check for updates. Check your internet connection.", "Tidak bisa mengecek update. Periksa internet."), MERAH) };
             ui.colored_label(w, t);
-            if ui.link("Cek lagi").clicked() { p.cek(); }
+            if ui.link(tl("Check again", "Cek lagi")).clicked() { p.cek(); }
         }
         Keadaan::Tersedia(r) => {
-            ui.colored_label(BIRU, format!("Versi {} sudah tersedia", r.versi));
-            if ui.add(egui::Button::new(RichText::new("Update sekarang").color(Color32::WHITE)).fill(BIRU)).clicked() { p.pasang(); }
-            ui.hyperlink_to("Lihat perubahannya", r.halaman);
+            ui.colored_label(BIRU, tr!("Version {} is available", "Versi {} sudah tersedia", r.versi));
+            if ui.add(egui::Button::new(RichText::new(tl("Update now", "Update sekarang")).color(Color32::WHITE)).fill(BIRU)).clicked() { p.pasang(); }
+            ui.hyperlink_to(tl("See what's new", "Lihat perubahannya"), r.halaman);
         }
-        Keadaan::Mengunduh(n) => { ui.label(format!("Mengunduh update... {n}%")); ui.add(egui::ProgressBar::new(n as f32 / 100.0).desired_width(260.0)); }
-        Keadaan::Memasang | Keadaan::SiapUlang => { ui.label("Memasang. StikRemap akan terbuka lagi sendiri..."); }
+        Keadaan::Mengunduh(n) => { ui.label(tr!("Downloading update... {n}%", "Mengunduh update... {n}%")); ui.add(egui::ProgressBar::new(n as f32 / 100.0).desired_width(260.0)); }
+        Keadaan::Memasang | Keadaan::SiapUlang => { ui.label(tl("Installing. StikRemap will open again by itself...", "Memasang. StikRemap akan terbuka lagi sendiri...")); }
         Keadaan::GagalPasang(r, e) => {
             ui.colored_label(MERAH, e);
-            ui.with_layout(Layout::top_down(Align::Center), |ui| { if ui.button("Coba lagi").clicked() { p.pasang(); } ui.hyperlink_to("Unduh lewat browser", r.halaman); });
+            ui.with_layout(Layout::top_down(Align::Center), |ui| { if ui.button(tl("Try again", "Coba lagi")).clicked() { p.pasang(); } ui.hyperlink_to(tl("Download in browser", "Unduh lewat browser"), r.halaman); });
         }
     }
 }

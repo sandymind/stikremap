@@ -1,4 +1,5 @@
 //! Profil disimpan di stik-remap.json, di samping exe.
+use crate::{tr};
 use crate::{baca_ini, Aturan};
 use serde::{Deserialize, Serialize};
 use std::{collections::{BTreeMap, BTreeSet}, path::{Path, PathBuf}};
@@ -18,6 +19,8 @@ pub struct Konfig {
     /// Susunan tombol hasil "Kenali tombol", per VID:PID.
     #[serde(default)] pub tata: BTreeMap<String, Tata>,
     #[serde(default)] pub gelap: bool,
+    /// false = English.
+    #[serde(default)] pub indonesia: bool,
     /// Stik (instance HID) yang langsung dikonversi begitu tersambung.
     #[serde(default)] pub otomatis: BTreeSet<String>,
     #[serde(default = "ya")] pub sembunyikan_konversi: bool,
@@ -26,20 +29,25 @@ pub struct Konfig {
 
 fn ya() -> bool { true }
 
-impl Konfig { pub fn dari(profil: Vec<Profil>, pilih: usize) -> Konfig { Konfig { profil, pilih, julukan: BTreeMap::new(), tata: BTreeMap::new(), gelap: false, otomatis: BTreeSet::new(), sembunyikan_konversi: true, notifikasi: true } } }
+impl Konfig { pub fn dari(profil: Vec<Profil>, pilih: usize) -> Konfig { Konfig { profil, pilih, julukan: BTreeMap::new(), tata: BTreeMap::new(), gelap: false, indonesia: false, otomatis: BTreeSet::new(), sembunyikan_konversi: true, notifikasi: true } } }
+
+/// Bahasa tersimpan, dibaca sebelum pengaturan lain supaya pesan paling awal pun sesuai.
+pub fn bahasa_tersimpan() -> bool {
+    std::fs::read(lokasi()).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).is_some_and(|v| v["indonesia"] == true)
+}
 
 pub fn lokasi() -> PathBuf { std::env::current_exe().unwrap_or_default().with_file_name("stik-remap.json") }
 
 /// Berkas yang rusak dilaporkan, bukan ditimpa diam-diam.
 pub fn muat(file: &Path) -> (Konfig, Option<String>) {
-    let mut awal = Konfig::dari(vec![Profil::baru("Stik 1".into())], 0);
+    let mut awal = Konfig::dari(vec![Profil::baru("Controller 1".into())], 0);
     match std::fs::read_to_string(file) {
         Ok(isi) => match serde_json::from_str::<Konfig>(&isi) {
             Ok(mut k) if !k.profil.is_empty() => { k.pilih = k.pilih.min(k.profil.len() - 1); (k, None) }
             _ => {
                 let cadangan = file.with_extension("rusak.json");
                 let _ = std::fs::rename(file, &cadangan);
-                (awal, Some(format!("Pengaturan lama rusak dan disimpan sebagai {}", cadangan.display())))
+                (awal, Some(tr!("The old settings were damaged and have been kept as {}", "Pengaturan lama rusak dan disimpan sebagai {}", cadangan.display())))
             }
         },
         Err(_) => {
@@ -54,7 +62,7 @@ pub fn muat(file: &Path) -> (Konfig, Option<String>) {
 pub fn simpan(file: &Path, k: &Konfig) -> Result<(), String> {
     let sementara = file.with_extension("tmp");
     std::fs::write(&sementara, serde_json::to_string_pretty(k).map_err(|e| e.to_string())?)
-        .and_then(|_| std::fs::rename(&sementara, file)).map_err(|e| format!("Pengaturan gagal disimpan: {e}"))
+        .and_then(|_| std::fs::rename(&sementara, file)).map_err(|e| tr!("Could not save the settings: {e}", "Pengaturan gagal disimpan: {e}"))
 }
 
 #[cfg(test)]

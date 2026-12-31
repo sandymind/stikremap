@@ -1,10 +1,11 @@
 #![windows_subsystem = "windows"]
 mod panel;
 mod tentang;
+use stik_remap::{bahasa::{self, tl}, tr};
 use eframe::egui::{self, Align, Color32, Layout, RichText, Stroke, Vec2};
 use panel::{Kebundaran, BIRU, HIJAU};
 use std::{collections::{HashMap, HashSet}, path::PathBuf, sync::{mpsc, Arc, Mutex}, time::{Duration, Instant}};
-use stik_remap::{baca, beritahu::{Pantau, Pemberitahu}, bluetooth, drift::{Drift, Tahap, Tingkat}, getar, hid::{self, Hid, Info, Tata}, hidhide, id_slot, konfig::{self, Konfig, Profil}, mesin::{slot_kita, Mesin, Status, Sumber}, nama, pembaruan::{Keadaan, Pembaruan, BISA_JALAN, VERSI}, slot_terisi, Aturan, Stik, TOMBOL};
+use stik_remap::{baca, beritahu::{Pantau, Pemberitahu}, bluetooth, drift::{Drift, Tahap, Tingkat}, getar, hid::{self, Hid, Info, Tata}, hidhide, id_slot, konfig::{self, Konfig, Profil}, label, mesin::{slot_kita, Mesin, Status, Sumber}, nama, pembaruan::{Keadaan, Pembaruan, BISA_JALAN, VERSI}, slot_terisi, Aturan, Stik, TOMBOL};
 
 const MERAH: Color32 = Color32::from_rgb(214, 69, 65);
 const URL_VIGEM: &str = "https://github.com/nefarius/ViGEmBus/releases/latest";
@@ -12,11 +13,12 @@ const URL_HIDHIDE: &str = "https://github.com/nefarius/HidHide/releases/latest";
 
 struct Rekam { baris: usize, bit: u32 }
 
-/// Urutan pertanyaan "Kenali tombol".
-const LANGKAH: [(&str, &str); 13] = [
-    ("A", "A (bawah, Silang)"), ("B", "B (kanan, Lingkaran)"), ("X", "X (kiri, Kotak)"), ("Y", "Y (atas, Segitiga)"),
-    ("LB", "LB / L1"), ("RB", "RB / R1"), ("LT", "LT / L2"), ("RT", "RT / R2"), ("L3", "L3 (klik analog kiri)"), ("R3", "R3 (klik analog kanan)"),
-    ("VIEW", "Select / Share"), ("MENU", "Start / Options"), ("HOME", "Home / PS"),
+/// Urutan pertanyaan tl("Identify buttons", "Kenali tombol").
+const LANGKAH: [(&str, &str, &str); 13] = [
+    ("A", "A (bottom, Cross)", "A (bawah, Silang)"), ("B", "B (right, Circle)", "B (kanan, Lingkaran)"), ("X", "X (left, Square)", "X (kiri, Kotak)"), ("Y", "Y (top, Triangle)", "Y (atas, Segitiga)"),
+    ("LB", "LB / L1", "LB / L1"), ("RB", "RB / R1", "RB / R1"), ("LT", "LT / L2", "LT / L2"), ("RT", "RT / R2", "RT / R2"),
+    ("L3", "L3 (left stick click)", "L3 (klik analog kiri)"), ("R3", "R3 (right stick click)", "R3 (klik analog kanan)"),
+    ("VIEW", "Select / Share", "Select / Share"), ("MENU", "Start / Options", "Start / Options"), ("HOME", "Home / PS", "Home / PS"),
 ];
 struct Kenali { langkah: usize, tata: Tata, dilepas: bool }
 
@@ -27,12 +29,12 @@ struct Baris { pilihan: Pilihan, info: Option<Info>, id: (u16, u16), stik: Optio
 
 impl Baris {
     fn kunci(&self) -> String { self.info.as_ref().map_or_else(|| format!("XINPUT:{:04X}:{:04X}", self.id.0, self.id.1), |i| i.hid.clone()) }
-    fn nama(&self) -> String { self.info.as_ref().map_or_else(|| hid::model(self.id.0, self.id.1).unwrap_or("Stik Xbox").into(), Info::nama) }
+    fn nama(&self) -> String { self.info.as_ref().map_or_else(|| hid::model(self.id.0, self.id.1).unwrap_or(tl("Xbox controller", "Stik Xbox")).into(), Info::nama) }
     fn rincian(&self) -> String {
-        let merek = self.info.as_ref().map_or_else(|| hid::merek(self.id.0).unwrap_or("Merek tidak dikenal").into(), Info::merek);
-        let tiru = if hid::sering_ditiru(self.id.0, self.id.1) { " (bisa jadi merek lain)" } else { "" };
+        let merek = self.info.as_ref().map_or_else(|| hid::merek(self.id.0).unwrap_or(tl("Unknown brand", "Merek tidak dikenal")).into(), Info::merek);
+        let tiru = if hid::sering_ditiru(self.id.0, self.id.1) { tl(" (may be another brand)", " (bisa jadi merek lain)") } else { "" };
         let sambungan = self.info.as_ref().map_or("", |i| i.sambungan());
-        let mode = if let Pilihan::X(s) = self.pilihan { format!("mode Xbox, slot {}", s + 1) } else { "mode HID".into() };
+        let mode = if let Pilihan::X(s) = self.pilihan { tr!("Xbox mode, slot {}", "mode Xbox, slot {}", s + 1) } else { tl("HID mode", "mode HID").into() };
         [format!("{merek}{tiru}"), sambungan.into(), mode, format!("ID {:04X}:{:04X}", self.id.0, self.id.1)].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("  |  ")
     }
 }
@@ -101,7 +103,7 @@ impl Aplikasi {
             ada_vigem: vigem_client::Client::connect().is_ok(), ada_hidhide, pesan, kabar: None,
             menutup: false, lihat_keluar: true, kebundaran: None, drift: None, untuk_notif, getar: None,
         };
-        if diperbarui && a.pesan.is_none() { a.kabar = Some(format!("StikRemap sudah diperbarui ke versi {VERSI}.")); }
+        if diperbarui && a.pesan.is_none() { a.kabar = Some(tr!("StikRemap has been updated to version {VERSI}.", "StikRemap sudah diperbarui ke versi {VERSI}.")); }
         if !a.konfig.otomatis.is_empty() {
             let ada: Vec<String> = hid::daftar().into_iter().map(|i| i.hid).collect();
             for id in a.konfig.otomatis.clone() { let belum = !ada.contains(&id); a.sembunyikan_awal(id, belum); }
@@ -176,12 +178,12 @@ impl Aplikasi {
         self.kenali = None;
         let Some(pilihan) = self.pilihan.clone() else { return };
         let aturan = self.profil().aturan.clone();
-        if !aturan.iter().any(|a| a.dari != 0) { self.pesan = Some("Isi dulu tombol asal di bagian Pemindahan tombol.".into()); return; }
+        if !aturan.iter().any(|a| a.dari != 0) { self.pesan = Some(tl("Choose the source button under Button remapping first.", "Isi dulu tombol asal di bagian Pemindahan tombol.").into()); return; }
         let sumber = match (&pilihan, self.pembaca_terpilih()) { (Pilihan::X(s), _) => Sumber::XInput(*s), (_, Some(h)) => Sumber::Hid(h), _ => return };
         let ada = self.cari_jalan(&pilihan);
         let mut sembunyi = None;
         if self.profil().sembunyikan && self.ada_hidhide && ada.is_none_or(|i| self.jalan[i].sembunyi.is_none()) {
-            let Some(i) = self.sasaran() else { self.pesan = Some("Pilih dulu stik yang akan disembunyikan di bagian 3.".into()); return; };
+            let Some(i) = self.sasaran() else { self.pesan = Some(tl("Choose which controller to hide in section 3 first.", "Pilih dulu stik yang akan disembunyikan di bagian 3.").into()); return; };
             match self.sembunyikan(&i) { Ok(d) => sembunyi = Some(d), Err(e) => { self.pesan = Some(e); return; } }
         }
         self.henti_getar();
@@ -195,7 +197,7 @@ impl Aplikasi {
             return;
         }
         let alamat = self.pembaca_terpilih().and_then(|h| bluetooth::alamat(&h.info.induk));
-        let nama = self.baris().iter().find(|b| b.pilihan == pilihan).map_or("stik".into(), |b| self.judul(b));
+        let nama = self.baris().iter().find(|b| b.pilihan == pilihan).map_or(tl("controller", "stik").into(), |b| self.judul(b));
         self.jalan.push(Jalan { pilihan, nama, mesin: Mesin::mulai(sumber, aturan), sembunyi, perbaiki: true, konversi: false, bersih: false, alamat });
     }
 
@@ -340,67 +342,76 @@ impl Aplikasi {
             ui.label(RichText::new("StikRemap").size(24.0).strong());
             for j in &self.jalan { status(ui, j); }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.checkbox(&mut self.konfig.gelap, "Gelap").changed() { ui.ctx().set_theme(tema(self.konfig.gelap)); }
-                ui.checkbox(&mut self.konfig.notifikasi, "Notifikasi").on_hover_text("Beri tahu lewat Windows saat stik tersambung atau terputus, selama StikRemap terbuka");
-                if ui.button("Tentang").clicked() { self.tentang.buka = true; }
+                if ui.checkbox(&mut self.konfig.gelap, tl("Dark", "Gelap")).changed() { ui.ctx().set_theme(tema(self.konfig.gelap)); }
+                ui.checkbox(&mut self.konfig.notifikasi, tl("Notifications", "Notifikasi")).on_hover_text(tl("Show a Windows notification when a controller connects or disconnects while StikRemap is open", "Beri tahu lewat Windows saat stik tersambung atau terputus, selama StikRemap terbuka"));
+                if ui.button(tl("About", "Tentang")).clicked() { self.tentang.buka = true; }
                 if let Keadaan::Tersedia(r) = self.pembaruan.keadaan() {
                     if ui.add(egui::Button::new(RichText::new(format!("Update {}", r.versi)).color(Color32::WHITE)).fill(BIRU)).clicked() { self.tentang.buka = true; }
                 }
             });
         });
         let lama = self.tab;
-        ui.horizontal(|ui| for (t, n) in [(Tab::Perbaiki, "1. Perbaiki tombol"), (Tab::Konversi, "2. Konversi ke Xbox"), (Tab::Uji, "3. Uji hasil akhir")] {
-            ui.selectable_value(&mut self.tab, t, RichText::new(n).size(15.0));
+        ui.horizontal(|ui| {
+            for (t, n) in [(Tab::Perbaiki, tl("1. Fix buttons", "1. Perbaiki tombol")), (Tab::Konversi, tl("2. Convert to Xbox", "2. Konversi ke Xbox")), (Tab::Uji, tl("3. Test the result", "3. Uji hasil akhir"))] {
+                ui.selectable_value(&mut self.tab, t, RichText::new(n).size(15.0));
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let k = &mut self.konfig.indonesia;
+                let lama = *k;
+                ui.selectable_value(k, true, "Indonesia");
+                ui.selectable_value(k, false, "English");
+                if *k != lama { bahasa::atur(*k); }
+            });
         });
         if self.tab != lama {
             self.henti_getar();
             (self.rekam, self.kenali, self.drift) = (None, None, None);
             self.kebundaran = self.kebundaran.is_some().then(Kebundaran::default);
         }
-        if let Some(k) = self.kabar.clone() { ui.horizontal(|ui| { ui.colored_label(HIJAU, k); if ui.small_button("Tutup kabar").clicked() { self.kabar = None; } }); }
+        if let Some(k) = self.kabar.clone() { ui.horizontal(|ui| { ui.colored_label(HIJAU, k); if ui.small_button(tl("Dismiss", "Tutup kabar")).clicked() { self.kabar = None; } }); }
         if let Some(p) = self.pesan.clone() {
-            ui.horizontal_wrapped(|ui| { ui.colored_label(MERAH, p); if ui.small_button("Tutup").clicked() { self.pesan = None; } });
+            ui.horizontal_wrapped(|ui| { ui.colored_label(MERAH, p); if ui.small_button(tl("Close", "Tutup")).clicked() { self.pesan = None; } });
         }
         if !self.ada_vigem {
             ui.horizontal_wrapped(|ui| {
-                ui.colored_label(MERAH, "ViGEmBus belum terpasang. Driver ini wajib untuk membuat stik virtual.");
-                ui.hyperlink_to("Unduh", URL_VIGEM);
-                if ui.small_button("Cek lagi").clicked() { self.ada_vigem = vigem_client::Client::connect().is_ok(); }
+                ui.colored_label(MERAH, tl("ViGEmBus is not installed. This driver is required to create the virtual controller.", "ViGEmBus belum terpasang. Driver ini wajib untuk membuat stik virtual."));
+                ui.hyperlink_to(tl("Download", "Unduh"), URL_VIGEM);
+                if ui.small_button(tl("Check again", "Cek lagi")).clicked() { self.ada_vigem = vigem_client::Client::connect().is_ok(); }
             });
         }
     }
 
     fn kepala_perbaikan(&mut self, ui: &mut egui::Ui, ada_stik: bool) {
         ui.horizontal(|ui| {
-            ui.label("Profil");
+            ui.label(tl("Profile", "Profil"));
             let k = &mut self.konfig;
             let lama = k.pilih;
             egui::ComboBox::from_id_salt("profil").width(170.0).selected_text(k.profil[k.pilih].nama.clone())
                 .show_ui(ui, |ui| for i in 0..k.profil.len() { let n = k.profil[i].nama.clone(); ui.selectable_value(&mut k.pilih, i, n); });
-            if ui.button("+ Baru").clicked() { k.profil.push(Profil::baru(format!("Stik {}", k.profil.len() + 1))); k.pilih = k.profil.len() - 1; }
-            if ui.add_enabled(k.profil.len() > 1, egui::Button::new("Hapus")).clicked() { k.profil.remove(k.pilih); k.pilih = k.pilih.min(k.profil.len() - 1); }
+            if ui.button(tl("+ New", "+ Baru")).clicked() { k.profil.push(Profil::baru(tr!("Controller {}", "Stik {}", k.profil.len() + 1))); k.pilih = k.profil.len() - 1; }
+            if ui.add_enabled(k.profil.len() > 1, egui::Button::new(tl("Delete", "Hapus"))).clicked() { k.profil.remove(k.pilih); k.pilih = k.pilih.min(k.profil.len() - 1); }
             if k.pilih != lama { self.rekam = None; }
-            ui.label("Nama");
+            ui.label(tl("Name", "Nama"));
             let nama = &mut self.profil().nama;
             ui.add(egui::TextEdit::singleline(nama).desired_width(150.0).char_limit(40));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let jalan = self.perbaikan().is_some();
-                if tombol_utama(ui, jalan, "Aktifkan", jalan || (self.ada_vigem && ada_stik)) { if jalan { self.hentikan() } else { self.aktifkan() } }
+                if tombol_utama(ui, jalan, tl("Start", "Aktifkan"), jalan || (self.ada_vigem && ada_stik)) { if jalan { self.hentikan() } else { self.aktifkan() } }
             });
         });
     }
 
     fn daftar_stik(&mut self, ui: &mut egui::Ui, baris: &[Baris]) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("1. Stik yang tersambung ({})", baris.len())).size(16.0).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| if ui.button("Ulangi uji").clicked() { self.pernah = 0; });
+            ui.label(RichText::new(tr!("1. Connected controllers ({})", "1. Stik yang tersambung ({})", baris.len())).size(16.0).strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| if ui.button(tl("Reset test", "Ulangi uji")).clicked() { self.pernah = 0; });
         });
-        if baris.is_empty() { ui.label("Belum ada stik. Colok lewat kabel atau dongle, atau sambungkan lewat Bluetooth."); }
+        if baris.is_empty() { ui.label(tl("No controller found. Plug one in by cable or dongle, or connect it over Bluetooth.", "Belum ada stik. Colok lewat kabel atau dongle, atau sambungkan lewat Bluetooth.")); }
         for b in baris {
             let kini = self.pilihan.as_ref() == Some(&b.pilihan);
             let judul = self.judul(b);
             kotak_stik(ui, kini, &judul, &b.rincian(), |ui| {
-                if self.perbaikan().is_none() && !kini && ui.button("Pilih").clicked() {
+                if self.perbaikan().is_none() && !kini && ui.button(tl("Select", "Pilih")).clicked() {
                     self.henti_getar();
                     self.pilihan = Some(b.pilihan.clone());
                     self.drift = None;
@@ -408,7 +419,7 @@ impl Aplikasi {
                     (self.pernah, self.rekam, self.kenali) = (0, None, None);
                 }
                 tanda_tekan(ui, b.stik);
-                if b.info.as_ref().is_some_and(|i| self.sembunyi(i)) { ui.weak("tersembunyi dari game"); }
+                if b.info.as_ref().is_some_and(|i| self.sembunyi(i)) { ui.weak(tl("hidden from games", "tersembunyi dari game")); }
             });
         }
     }
@@ -417,18 +428,18 @@ impl Aplikasi {
         let Some(h) = self.pembaca_terpilih().filter(|_| self.perbaikan().is_none()) else { return };
         if let Some(k) = &mut self.kenali {
             ui.horizontal_wrapped(|ui| {
-                ui.colored_label(BIRU, format!("Tekan {}  ({}/{})", LANGKAH[k.langkah].1, k.langkah + 1, LANGKAH.len()));
-                if ui.button("Lewati (rusak atau tidak ada)").clicked() { k.langkah += 1; }
+                ui.colored_label(BIRU, tr!("Press {}  ({}/{})", "Tekan {}  ({}/{})", tl(LANGKAH[k.langkah].1, LANGKAH[k.langkah].2), k.langkah + 1, LANGKAH.len()));
+                if ui.button(tl("Skip (broken or missing)", "Lewati (rusak atau tidak ada)")).clicked() { k.langkah += 1; }
             });
-            if ui.button("Batal").clicked() { self.kenali = None; }
+            if ui.button(tl("Cancel", "Batal")).clicked() { self.kenali = None; }
             return;
         }
         ui.horizontal_wrapped(|ui| {
             let nomor: Vec<String> = (0..64).filter(|n| h.mentah().is_some_and(|m| m.tombol >> n & 1 == 1)).map(|n| (n + 1).to_string()).collect();
-            if ui.button("Kenali tombol").on_hover_text("Pakai ini bila nama tombol yang menyala tidak sesuai").clicked() { self.kenali = Some(Kenali { langkah: 0, tata: vec![], dilepas: false }); }
+            if ui.button(tl("Identify buttons", "Kenali tombol")).on_hover_text(tl("Use this if the wrong button name lights up", "Pakai ini bila nama tombol yang menyala tidak sesuai")).clicked() { self.kenali = Some(Kenali { langkah: 0, tata: vec![], dilepas: false }); }
             let kunci = h.info.kunci_tata();
-            if self.konfig.tata.contains_key(&kunci) && ui.button("Kembali ke susunan bawaan").clicked() { self.konfig.tata.remove(&kunci); h.atur_tata(hid::tata_bawaan(h.info.vid)); }
-            ui.weak(if nomor.is_empty() { "Tombol salah nama? Klik Kenali tombol.".into() } else { format!("Nomor tombol: {}", nomor.join(", ")) });
+            if self.konfig.tata.contains_key(&kunci) && ui.button(tl("Restore default layout", "Kembali ke susunan bawaan")).clicked() { self.konfig.tata.remove(&kunci); h.atur_tata(hid::tata_bawaan(h.info.vid)); }
+            ui.weak(if nomor.is_empty() { tl("Wrong button names? Click Identify buttons.", "Tombol salah nama? Klik Kenali tombol.").into() } else { tr!("Button number: {}", "Nomor tombol: {}", nomor.join(", ")) });
         });
     }
 
@@ -436,10 +447,10 @@ impl Aplikasi {
         self.daftar_stik(ui, baris);
         if let Some(b) = baris.iter().find(|b| Some(&b.pilihan) == self.pilihan.as_ref()) {
             ui.horizontal(|ui| {
-                ui.label("Beri nama stik ini");
+                ui.label(tl("Name this controller", "Beri nama stik ini"));
                 let kunci = b.kunci();
                 let mut teks = self.konfig.julukan.get(&kunci).cloned().unwrap_or_default();
-                if ui.add(egui::TextEdit::singleline(&mut teks).hint_text("misalnya GameSir T4 Pro").desired_width(220.0).char_limit(40)).changed() {
+                if ui.add(egui::TextEdit::singleline(&mut teks).hint_text(tl("e.g. GameSir T4 Pro", "misalnya GameSir T4 Pro")).desired_width(220.0).char_limit(40)).changed() {
                     if teks.is_empty() { self.konfig.julukan.remove(&kunci); } else { self.konfig.julukan.insert(kunci, teks); }
                 }
             });
@@ -449,13 +460,13 @@ impl Aplikasi {
         let slot = match &self.pilihan { Some(Pilihan::X(s)) => Some(*s), _ => None };
         if keluar.is_some() {
             ui.horizontal(|ui| {
-                ui.label("Tampilkan");
-                ui.selectable_value(&mut self.lihat_keluar, true, "Yang diterima game");
-                ui.selectable_value(&mut self.lihat_keluar, false, "Stik asli");
+                ui.label(tl("Show", "Tampilkan"));
+                ui.selectable_value(&mut self.lihat_keluar, true, tl("What games receive", "Yang diterima game"));
+                ui.selectable_value(&mut self.lihat_keluar, false, tl("Real controller", "Stik asli"));
             });
         }
         self.panel_uji(ui, &s, (!lihat_keluar).then_some(self.pernah), slot);
-        if !lihat_keluar { ui.weak("Tekan semua tombol satu per satu. Garis hijau: pernah terbaca. Tetap abu-abu setelah ditekan: kemungkinan rusak."); }
+        if !lihat_keluar { ui.weak(tl("Press every button one by one. Green bar: it has been detected. Still gray after pressing: probably broken.", "Tekan semua tombol satu per satu. Garis hijau: pernah terbaca. Tetap abu-abu setelah ditekan: kemungkinan rusak.")); }
         self.bagian_kenali(ui);
     }
 
@@ -469,15 +480,15 @@ impl Aplikasi {
                 panel::analog(ui, s, self.kebundaran.as_ref());
                 ui.horizontal(|ui| {
                     let mut uji = self.kebundaran.is_some();
-                    if ui.toggle_value(&mut uji, "Uji kebundaran").on_hover_text("Putar analog penuh beberapa kali. Makin kecil galatnya, makin baik.").changed() { self.kebundaran = uji.then(Kebundaran::default); }
-                    if ui.button("Cek drift").on_hover_text("Periksa apakah analog bergeser sendiri saat dilepas").clicked() { self.drift = Some(Drift::default()); }
+                    if ui.toggle_value(&mut uji, tl("Test circularity", "Uji kebundaran")).on_hover_text(tl("Rotate the stick fully a few times. The smaller the error, the better.", "Putar analog penuh beberapa kali. Makin kecil galatnya, makin baik.")).changed() { self.kebundaran = uji.then(Kebundaran::default); }
+                    if ui.button(tl("Check drift", "Cek drift")).on_hover_text(tl("Check whether a stick moves by itself when released", "Periksa apakah analog bergeser sendiri saat dilepas")).clicked() { self.drift = Some(Drift::default()); }
                     ui.add_enabled_ui(slot.is_some(), |ui| {
                         let mut mulai = None;
-                        if ui.button("Getar 1 detik").clicked() { mulai = Some(Some(Instant::now() + Duration::from_secs(1))); }
+                        if ui.button(tl("Vibrate 1 sec", "Getar 1 detik")).clicked() { mulai = Some(Some(Instant::now() + Duration::from_secs(1))); }
                         let mut terus = self.getar.is_some_and(|(_, t)| t.is_none());
-                        if ui.toggle_value(&mut terus, "Getar terus").changed() { if terus { mulai = Some(None); } else { self.henti_getar(); } }
+                        if ui.toggle_value(&mut terus, tl("Keep vibrating", "Getar terus")).changed() { if terus { mulai = Some(None); } else { self.henti_getar(); } }
                         if let (Some(s), Some(t)) = (slot, mulai) { getar(s, 255, 255); self.getar = Some((s, t)); }
-                    }).response.on_disabled_hover_text("Getaran hanya untuk stik mode Xbox");
+                    }).response.on_disabled_hover_text(tl("Vibration works only with controllers in Xbox mode", "Getaran hanya untuk stik mode Xbox"));
                 });
             });
             panel::gambar(ui, s);
@@ -492,29 +503,29 @@ impl Aplikasi {
         egui::Frame::new().stroke(warna).corner_radius(8).inner_margin(8).show(ui, |ui| {
             match d.tahap {
                 Tahap::Lepas => {
-                    ui.label(RichText::new(format!("Cek drift 1/2: lepaskan kedua analog, jangan disentuh ({:.0})", d.sisa().ceil())).strong());
-                    ui.weak("Mencatat posisi analog saat diam.");
+                    ui.label(RichText::new(tr!("Drift check 1/2: let go of both sticks and don't touch them ({:.0})", "Cek drift 1/2: lepaskan kedua analog, jangan disentuh ({:.0})", d.sisa().ceil())).strong());
+                    ui.weak(tl("Recording the resting position.", "Mencatat posisi analog saat diam."));
                 }
                 Tahap::Gerakkan => {
                     let [l, r] = d.kembali();
-                    ui.label(RichText::new(format!("Cek drift 2/2: dorong tiap analog sampai mentok, lalu lepaskan. L {l}/{n}, R {r}/{n}", n = stik_remap::drift::ULANG)).strong());
-                    ui.weak("Dorong ke arah yang berbeda-beda. Setelah dilepas, tunggu angkanya bertambah.");
+                    ui.label(RichText::new(tr!("Drift check 2/2: push each stick all the way, then let go. L {l}/{n}, R {r}/{n}", "Cek drift 2/2: dorong tiap analog sampai mentok, lalu lepaskan. L {l}/{n}, R {r}/{n}", n = stik_remap::drift::ULANG)).strong());
+                    ui.weak(tl("Push in different directions. After letting go, wait for the count to go up.", "Dorong ke arah yang berbeda-beda. Setelah dilepas, tunggu angkanya bertambah."));
                     ui.horizontal(|ui| {
-                        if ui.button("Lihat hasil sekarang").clicked() { d.akhiri(); }
-                        tutup = ui.button("Batal").clicked();
+                        if ui.button(tl("Show result now", "Lihat hasil sekarang")).clicked() { d.akhiri(); }
+                        tutup = ui.button(tl("Cancel", "Batal")).clicked();
                     });
                 }
                 Tahap::Selesai => {
-                    for (nama, h) in ["Analog L", "Analog R"].iter().zip(d.hasil()) {
+                    for (nama, h) in [tl("Stick L", "Analog L"), tl("Stick R", "Analog R")].iter().zip(d.hasil()) {
                         let warna = match h.tingkat { Tingkat::Normal => HIJAU, Tingkat::Ringan => BIRU, _ => MERAH };
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(format!("{nama}: {}", h.judul())).strong().color(warna));
-                            ui.weak(format!("geser {:.0}%, goyang {:.0}%{}", h.pusat * 100.0, h.goyang * 100.0, if h.kembali == 0 { ", belum didorong" } else { "" }));
+                            ui.weak(tr!("offset {:.0}%, jitter {:.0}%{}", "geser {:.0}%, goyang {:.0}%{}", h.pusat * 100.0, h.goyang * 100.0, if h.kembali == 0 { tl(", not pushed yet", ", belum didorong") } else { "" }));
                         });
                         ui.label(h.saran());
                     }
-                    ui.weak("Kalau analog tersentuh saat tahap 1, ulangi. Sebagian stik punya deadzone bawaan yang menutupi drift kecil.");
-                    ui.horizontal(|ui| { ulang = ui.button("Ulangi cek").clicked(); tutup = ui.button("Tutup hasil").clicked(); });
+                    ui.weak(tl("If you touched a stick during step 1, check again. Some controllers have a built-in deadzone that hides small drift.", "Kalau analog tersentuh saat tahap 1, ulangi. Sebagian stik punya deadzone bawaan yang menutupi drift kecil."));
+                    ui.horizontal(|ui| { ulang = ui.button(tl("Check again", "Ulangi cek")).clicked(); tutup = ui.button(tl("Close result", "Tutup hasil")).clicked(); });
                 }
             }
         });
@@ -522,8 +533,8 @@ impl Aplikasi {
     }
 
     fn tab_konversi(&mut self, ui: &mut egui::Ui, baris: &[Baris]) {
-        ui.label(RichText::new("Ubah stik non-Xbox menjadi stik Xbox (XInput)").size(16.0).strong());
-        ui.weak("Untuk stik PS4, PS5, stik USB lama, atau stik yang lewat Bluetooth terbaca sebagai DualShock 4, seperti GameSir Nova Lite 2.");
+        ui.label(RichText::new(tl("Turn a non-Xbox controller into an Xbox one (XInput)", "Ubah stik non-Xbox menjadi stik Xbox (XInput)")).size(16.0).strong());
+        ui.weak(tl("For PS4, PS5 and old USB controllers, or ones that show up as a DualShock 4 over Bluetooth, such as the GameSir Nova Lite 2.", "Untuk stik PS4, PS5, stik USB lama, atau stik yang lewat Bluetooth terbaca sebagai DualShock 4, seperti GameSir Nova Lite 2."));
         let mut ada = false;
         for b in baris {
             let Pilihan::H(id) = &b.pilihan else { continue };
@@ -531,12 +542,12 @@ impl Aplikasi {
             let kini = self.cari_jalan(&b.pilihan).filter(|i| self.jalan[*i].konversi);
             let judul = self.judul(b);
             kotak_stik(ui, kini.is_some(), &judul, &b.rincian(), |ui| {
-                if tombol_utama(ui, kini.is_some(), "Konversi", kini.is_some() || self.ada_vigem) {
+                if tombol_utama(ui, kini.is_some(), tl("Convert", "Konversi"), kini.is_some() || self.ada_vigem) {
                     if kini.is_some() { self.henti_konversi(&b.pilihan); }
                     else if let Some(h) = self.pembaca.iter().find(|h| h.info.hid == *id).cloned() { self.konversi(&h); }
                 }
                 let mut oto = self.konfig.otomatis.contains(id);
-                if ui.checkbox(&mut oto, "Otomatis").on_hover_text("Langsung dikonversi setiap stik ini tersambung selama StikRemap terbuka").changed() {
+                if ui.checkbox(&mut oto, tl("Automatic", "Otomatis")).on_hover_text(tl("Convert this controller whenever it connects while StikRemap is open", "Langsung dikonversi setiap stik ini tersambung selama StikRemap terbuka")).changed() {
                     if oto { self.konfig.otomatis.insert(id.clone()); } else { self.konfig.otomatis.remove(id); self.batal_awal(id); }
                 }
                 tanda_tekan(ui, b.stik);
@@ -544,18 +555,18 @@ impl Aplikasi {
             if let Some(j) = self.cari_jalan(&b.pilihan).map(|i| &self.jalan[i]) {
                 ui.horizontal(|ui| {
                     status(ui, j);
-                    if j.perbaiki { ui.label("Perbaikan tombol dari tab 1 ikut dipakai."); }
+                    if j.perbaiki { ui.label(tl("The button fixes from tab 1 are applied too.", "Perbaikan tombol dari tab 1 ikut dipakai.")); }
                 });
                 if let Some(e) = saran_sambung(ui, j) { self.pesan = Some(e); }
             }
         }
-        if !ada { ui.label("Belum ada stik non-Xbox yang tersambung. Nyalakan stik lewat Bluetooth, atau colok lewat USB."); }
-        for b in baris.iter().filter(|b| matches!(b.pilihan, Pilihan::X(_))) { ui.weak(format!("{} sudah mode Xbox, tidak perlu dikonversi.", self.judul(b))); }
+        if !ada { ui.label(tl("No non-Xbox controller connected. Turn one on over Bluetooth, or plug it in by USB.", "Belum ada stik non-Xbox yang tersambung. Nyalakan stik lewat Bluetooth, atau colok lewat USB.")); }
+        for b in baris.iter().filter(|b| matches!(b.pilihan, Pilihan::X(_))) { ui.weak(tr!("{} is already in Xbox mode, no need to convert it.", "{} sudah mode Xbox, tidak perlu dikonversi.", self.judul(b))); }
         ui.separator();
-        ui.add_enabled(self.ada_hidhide, egui::Checkbox::new(&mut self.konfig.sembunyikan_konversi, "Sembunyikan stik asli selama dikonversi, supaya game hanya melihat satu stik"));
-        if !self.ada_hidhide { ui.horizontal(|ui| { ui.label("HidHide belum terpasang, jadi game bisa melihat dua stik."); ui.hyperlink_to("Unduh", URL_HIDHIDE); }); }
-        ui.weak("Paling mudah: centang Otomatis, buka StikRemap lebih dulu, baru nyalakan stiknya. Game langsung melihat satu stik saja.");
-        ui.weak("Nama tombol tertukar? Pilih stiknya di tab 1, lalu klik Kenali tombol. Hasilnya juga dipakai di sini.");
+        ui.add_enabled(self.ada_hidhide, egui::Checkbox::new(&mut self.konfig.sembunyikan_konversi, tl("Hide the real controller while converting, so games see only one", "Sembunyikan stik asli selama dikonversi, supaya game hanya melihat satu stik")));
+        if !self.ada_hidhide { ui.horizontal(|ui| { ui.label(tl("HidHide is not installed, so games may see two controllers.", "HidHide belum terpasang, jadi game bisa melihat dua stik.")); ui.hyperlink_to(tl("Download", "Unduh"), URL_HIDHIDE); }); }
+        ui.weak(tl("Easiest way: tick Automatic, open StikRemap first, then turn the controller on. Games will see just one right away.", "Paling mudah: centang Otomatis, buka StikRemap lebih dulu, baru nyalakan stiknya. Game langsung melihat satu stik saja."));
+        ui.weak(tl("Button names mixed up? Select the controller in tab 1 and click Identify buttons. The result is used here too.", "Nama tombol tertukar? Pilih stiknya di tab 1, lalu klik Kenali tombol. Hasilnya juga dipakai di sini."));
     }
 
     /// Semua stik yang tidak disembunyikan, termasuk stik virtual.
@@ -563,14 +574,14 @@ impl Aplikasi {
         let mut hasil = Vec::new();
         for j in &self.jalan {
             let Some(s) = j.mesin.slot_virtual() else { continue };
-            let guna = [(j.perbaiki, "perbaikan tombol"), (j.konversi, "konversi ke Xbox")].iter().filter(|g| g.0).map(|g| g.1).collect::<Vec<_>>().join(" + ");
-            hasil.push(Terlihat { pilihan: Pilihan::X(s), judul: format!("Stik Xbox virtual dari {}", j.nama), rincian: format!("{guna}  |  mode Xbox, slot {}", s + 1), virt: true, stik: baca(s) });
+            let guna = [(j.perbaiki, tl("button fixes", "perbaikan tombol")), (j.konversi, tl("converted to Xbox", "konversi ke Xbox"))].iter().filter(|g| g.0).map(|g| g.1).collect::<Vec<_>>().join(" + ");
+            hasil.push(Terlihat { pilihan: Pilihan::X(s), judul: tr!("Virtual Xbox controller from {}", "Stik Xbox virtual dari {}", j.nama), rincian: tr!("{guna}  |  Xbox mode, slot {}", "{guna}  |  mode Xbox, slot {}", s + 1), virt: true, stik: baca(s) });
         }
         let mut sembunyi = Vec::new();
         for b in baris {
             let judul = self.judul(b);
             if b.info.as_ref().is_some_and(|i| self.sembunyi(i)) || self.cari_jalan(&b.pilihan).is_some_and(|i| self.jalan[i].sembunyi.is_some()) { sembunyi.push(judul); continue; }
-            let catatan = if matches!(b.pilihan, Pilihan::H(_)) { "  |  tidak dikenali game yang hanya mendukung Xbox" } else { "" };
+            let catatan = if matches!(b.pilihan, Pilihan::H(_)) { tl("  |  not recognized by Xbox-only games", "  |  tidak dikenali game yang hanya mendukung Xbox") } else { "" };
             hasil.push(Terlihat { pilihan: b.pilihan.clone(), judul, rincian: b.rincian() + catatan, virt: false, stik: b.stik });
         }
         (hasil, sembunyi)
@@ -579,15 +590,15 @@ impl Aplikasi {
     fn tab_uji(&mut self, ui: &mut egui::Ui, baris: &[Baris]) {
         let (semua, sembunyi) = self.terlihat(baris);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Yang terbaca oleh game ({})", semua.len())).size(16.0).strong());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| if ui.button("Ulangi uji").clicked() { self.pernah_uji = 0; });
+            ui.label(RichText::new(tr!("What games can see ({})", "Yang terbaca oleh game ({})", semua.len())).size(16.0).strong());
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| if ui.button(tl("Reset test", "Ulangi uji")).clicked() { self.pernah_uji = 0; });
         });
         if !semua.iter().any(|t| Some(&t.pilihan) == self.uji.as_ref()) { self.uji = semua.first().map(|t| t.pilihan.clone()); self.pernah_uji = 0; }
-        if semua.is_empty() { ui.label("Belum ada stik yang terbaca oleh game."); }
+        if semua.is_empty() { ui.label(tl("Games can't see any controller yet.", "Belum ada stik yang terbaca oleh game.")); }
         for t in &semua {
             let kini = self.uji.as_ref() == Some(&t.pilihan);
             kotak_stik(ui, kini, &t.judul, &t.rincian, |ui| {
-                if !kini && ui.button("Pilih").clicked() {
+                if !kini && ui.button(tl("Select", "Pilih")).clicked() {
                     self.henti_getar();
                     self.uji = Some(t.pilihan.clone());
                     self.pernah_uji = 0;
@@ -597,10 +608,10 @@ impl Aplikasi {
                 tanda_tekan(ui, t.stik);
             });
         }
-        if !sembunyi.is_empty() { ui.weak(format!("Disembunyikan dari game: {}", sembunyi.join(", "))); }
+        if !sembunyi.is_empty() { ui.weak(tr!("Hidden from games: {}", "Disembunyikan dari game: {}", sembunyi.join(", "))); }
         for j in &self.jalan { if let Some(e) = saran_sambung(ui, j) { self.pesan = Some(e); } }
         if semua.iter().any(|t| t.virt) && self.jalan.iter().any(|j| j.sembunyi.is_none()) {
-            ui.colored_label(MERAH, "Stik asli ikut terlihat, jadi game bisa menerima tombol dua kali. Nyalakan opsi Sembunyikan stik asli.");
+            ui.colored_label(MERAH, tl("The real controller is visible too, so games may get each press twice. Turn on the option to hide the real controller.", "Stik asli ikut terlihat, jadi game bisa menerima tombol dua kali. Nyalakan opsi Sembunyikan stik asli."));
         }
         let Some((t, s)) = semua.iter().find(|t| Some(&t.pilihan) == self.uji.as_ref()).and_then(|t| Some((t, t.stik?))) else { return };
         self.pernah_uji |= s.bit();
@@ -608,73 +619,73 @@ impl Aplikasi {
         let slot = match t.pilihan { Pilihan::X(s) if !self.jalan.iter().any(|j| j.mesin.slot_virtual() == Some(s) && j.mesin.slot_asli().is_none()) => Some(s), _ => None };
         ui.separator();
         self.panel_uji(ui, &s, Some(self.pernah_uji), slot);
-        ui.weak("Tekan semua tombol satu per satu. Garis hijau: pernah terbaca.");
+        ui.weak(tl("Press every button one by one. Green bar: it has been detected.", "Tekan semua tombol satu per satu. Garis hijau: pernah terbaca."));
     }
 
     fn bagian_mapping(&mut self, ui: &mut egui::Ui, ada_stik: bool) {
-        ui.label(RichText::new("2. Pemindahan tombol").size(16.0).strong());
-        ui.weak("Kiri: tombol sehat yang akan Anda tekan. Kanan: tombol yang diterima game.");
+        ui.label(RichText::new(tl("2. Button remapping", "2. Pemindahan tombol")).size(16.0).strong());
+        ui.weak(tl("Left: the working button you will press. Right: the button games receive.", "Kiri: tombol sehat yang akan Anda tekan. Kanan: tombol yang diterima game."));
         let rekam = self.rekam.as_ref().map(|r| (r.baris, r.bit));
         let (mut hapus, mut mulai) = (None, None);
         for (i, a) in self.profil().aturan.iter_mut().enumerate() {
             ui.horizontal(|ui| {
-                let teks = if a.dari == 0 { "(pilih)".into() } else { nama(a.dari) };
+                let teks = if a.dari == 0 { tl("(choose)", "(pilih)").into() } else { nama(a.dari) };
                 egui::ComboBox::from_id_salt(("dari", i)).width(130.0).selected_text(teks)
-                    .show_ui(ui, |ui| for (n, b) in TOMBOL { ui.selectable_value(&mut a.dari, b, n); });
+                    .show_ui(ui, |ui| for (n, b) in TOMBOL { ui.selectable_value(&mut a.dari, b, label(n)); });
                 match rekam {
                     Some((r, b)) if r == i => {
-                        let t = if b == 0 { "Tekan tombol di stik...".into() } else { nama(b) };
+                        let t = if b == 0 { tl("Press a button...", "Tekan tombol di stik...").into() } else { nama(b) };
                         if ui.button(RichText::new(t).color(BIRU)).clicked() { mulai = Some(None); }
                     }
-                    _ => if ui.add_enabled(ada_stik, egui::Button::new("Rekam")).on_hover_text("Tekan satu tombol atau kombinasi di stik").clicked() { mulai = Some(Some(i)); }
+                    _ => if ui.add_enabled(ada_stik, egui::Button::new(tl("Record", "Rekam"))).on_hover_text(tl("Press one button or a combination on the controller", "Tekan satu tombol atau kombinasi di stik")).clicked() { mulai = Some(Some(i)); }
                 }
-                ui.label("menjadi");
-                let teks = if a.ke == 0 { "(matikan)".into() } else { nama(a.ke) };
+                ui.label(tl("becomes", "menjadi"));
+                let teks = if a.ke == 0 { tl("(disable)", "(matikan)").into() } else { nama(a.ke) };
                 egui::ComboBox::from_id_salt(("ke", i)).width(110.0).selected_text(teks).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut a.ke, 0, "(matikan)");
-                    for (n, b) in TOMBOL { ui.selectable_value(&mut a.ke, b, n); }
+                    ui.selectable_value(&mut a.ke, 0, tl("(disable)", "(matikan)"));
+                    for (n, b) in TOMBOL { ui.selectable_value(&mut a.ke, b, label(n)); }
                 });
-                if ui.button("Hapus").clicked() { hapus = Some(i); }
+                if ui.button(tl("Delete", "Hapus")).clicked() { hapus = Some(i); }
             });
         }
         if let Some(i) = hapus { self.profil().aturan.remove(i); self.rekam = None; }
         if let Some(m) = mulai { self.rekam = m.map(|baris| Rekam { baris, bit: 0 }); }
-        if ui.button("+ Tambah").clicked() { self.profil().aturan.push(Aturan::default()); }
+        if ui.button(tl("+ Add", "+ Tambah")).clicked() { self.profil().aturan.push(Aturan::default()); }
     }
 
     fn bagian_sembunyi(&mut self, ui: &mut egui::Ui) {
-        ui.label(RichText::new("3. Sembunyikan stik asli").size(16.0).strong());
+        ui.label(RichText::new(tl("3. Hide the real controller", "3. Sembunyikan stik asli")).size(16.0).strong());
         if !self.ada_hidhide {
             ui.horizontal_wrapped(|ui| {
-                ui.label("HidHide belum terpasang, jadi game bisa melihat dua stik.");
-                ui.hyperlink_to("Unduh", URL_HIDHIDE);
-                if ui.small_button("Cek lagi").clicked() { self.ada_hidhide = hidhide::cli().is_some(); self.cek_lagi = Some(Instant::now()); }
+                ui.label(tl("HidHide is not installed, so games may see two controllers.", "HidHide belum terpasang, jadi game bisa melihat dua stik."));
+                ui.hyperlink_to(tl("Download", "Unduh"), URL_HIDHIDE);
+                if ui.small_button(tl("Check again", "Cek lagi")).clicked() { self.ada_hidhide = hidhide::cli().is_some(); self.cek_lagi = Some(Instant::now()); }
             });
             return;
         }
         let diam = self.perbaikan().is_none();
         ui.add_enabled_ui(diam, |ui| {
-            ui.checkbox(&mut self.profil().sembunyikan, "Sembunyikan stik asli selama aktif, supaya game hanya melihat satu stik");
+            ui.checkbox(&mut self.profil().sembunyikan, tl("Hide the real controller while active, so games see only one", "Sembunyikan stik asli selama aktif, supaya game hanya melihat satu stik"));
             let xbox: Vec<Info> = self.stik_xbox().into_iter().cloned().collect();
             if xbox.len() > 1 && matches!(self.pilihan, Some(Pilihan::X(_))) && self.profil().sembunyikan {
-                ui.label("Ada beberapa stik Xbox. Pilih yang rusak:");
+                ui.label(tl("There are several Xbox controllers. Choose the broken one:", "Ada beberapa stik Xbox. Pilih yang rusak:"));
                 for i in xbox { ui.radio_value(&mut self.pilih_perangkat, Some(i.hid.clone()), format!("{}  {}", self.konfig.julukan.get(&i.hid).cloned().unwrap_or_else(|| i.nama()), i.induk)); }
             }
         });
         if diam {
             let mut buka = None;
             for i in self.perangkat.iter().filter(|i| self.sembunyi(i) && !self.jalan.iter().any(|j| j.sembunyi.as_ref().is_some_and(|d| d.contains(&i.hid)))) {
-                ui.horizontal(|ui| { ui.label(format!("{} masih tersembunyi dari game.", i.nama())); if ui.button("Tampilkan lagi").clicked() { buka = Some(i.clone()); } });
+                ui.horizontal(|ui| { ui.label(tr!("{} is still hidden from games.", "{} masih tersembunyi dari game.", i.nama())); if ui.button(tl("Unhide", "Tampilkan lagi")).clicked() { buka = Some(i.clone()); } });
             }
             if let Some(i) = buka { if let Err(e) = hidhide::tampilkan(&i.untuk_disembunyikan()) { self.pesan = Some(e); } self.cek_lagi = Some(Instant::now()); }
             if self.slot_lama.iter().zip(slot_kita()).filter(|(isi, kita)| **isi && !kita).count() > self.stik_xbox().len() {
                 // Beri waktu, karena Windows memperbarui kedua daftar tidak bersamaan.
                 if self.asing_sejak.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(4) {
-                    ui.colored_label(MERAH, "Terdeteksi stik virtual dari aplikasi lain, misalnya stik-remap.exe versi lama. Tutup dulu aplikasi itu.");
+                    ui.colored_label(MERAH, tl("Another app is creating a virtual controller. Close that app first.", "Terdeteksi stik virtual dari aplikasi lain, misalnya stik-remap.exe versi lama. Tutup dulu aplikasi itu."));
                 }
             } else { self.asing_sejak = None; }
         } else if self.perbaikan().is_some_and(|j| j.sembunyi.is_some()) {
-            ui.weak("Game atau browser yang sudah terbuka perlu dibuka ulang, atau cabut lalu colok lagi stiknya.");
+            ui.weak(tl("Restart games or browsers that are already open, or unplug the controller and plug it back in.", "Game atau browser yang sudah terbuka perlu dibuka ulang, atau cabut lalu colok lagi stiknya."));
         }
     }
 }
@@ -682,15 +693,15 @@ impl Aplikasi {
 fn notif_stik(n: &mut Pemberitahu, k: &Konfig, ubah: &[(Info, bool)]) {
     if !k.notifikasi { return; }
     let sebut = |i: &Info| format!("{} ({})", k.julukan.get(&i.hid).filter(|j| !j.is_empty()).cloned().unwrap_or_else(|| i.nama()), i.sambungan());
-    let isi = ubah.iter().map(|(i, ada)| if ubah.len() > 1 { format!("{}: {}", if *ada { "Tersambung" } else { "Terputus" }, sebut(i)) } else { sebut(i) }).collect::<Vec<_>>().join("\n");
-    n.tampilkan(match ubah { [(_, true)] => "Stik tersambung", [(_, false)] => "Stik terputus", _ => "Stik berubah" }, &isi);
+    let isi = ubah.iter().map(|(i, ada)| if ubah.len() > 1 { format!("{}: {}", if *ada { tl("Connected", "Tersambung") } else { tl("Disconnected", "Terputus") }, sebut(i)) } else { sebut(i) }).collect::<Vec<_>>().join("\n");
+    n.tampilkan(match ubah { [(_, true)] => tl("Controller connected", "Stik tersambung"), [(_, false)] => tl("Controller disconnected", "Stik terputus"), _ => tl("Controllers changed", "Stik berubah") }, &isi);
 }
 
 fn status(ui: &mut egui::Ui, j: &Jalan) {
     let (teks, warna) = match j.mesin.status() {
-        Status::Aktif => ("Aktif", HIJAU),
-        Status::StikTerputus => ("Terputus, sambungkan lagi", MERAH),
-        _ => ("Menyiapkan...", BIRU),
+        Status::Aktif => (tl("Active", "Aktif"), HIJAU),
+        Status::StikTerputus => (tl("Disconnected, reconnect it", "Terputus, sambungkan lagi"), MERAH),
+        _ => (tl("Preparing...", "Menyiapkan..."), BIRU),
     };
     ui.label(RichText::new(format!("{}: {teks}", j.nama)).color(warna));
 }
@@ -700,30 +711,30 @@ fn saran_sambung(ui: &mut egui::Ui, j: &Jalan) -> Option<String> {
     j.sembunyi.as_ref()?;
     let status = j.mesin.status();
     if status == Status::StikTerputus {
-        ui.colored_label(BIRU, if j.alamat.is_some() { format!("Sekarang tekan tombol Home di {} untuk menyambungkannya lagi.", j.nama) } else { format!("Sekarang colok lagi {}.", j.nama) });
+        ui.colored_label(BIRU, if j.alamat.is_some() { tr!("Now press the Home button on {} to reconnect it.", "Sekarang tekan tombol Home di {} untuk menyambungkannya lagi.", j.nama) } else { tr!("Now plug {} back in.", "Sekarang colok lagi {}.", j.nama) });
     }
     if j.bersih || status != Status::Aktif { return None; }
     let mut galat = None;
     egui::Frame::new().stroke(Stroke::new(1.5, MERAH)).corner_radius(8).inner_margin(8).show(ui, |ui| {
-        ui.label(RichText::new(format!("Satu langkah lagi: sambungkan ulang {}", j.nama)).strong());
-        ui.label("Tanpa ini, Chrome atau game yang sudah terbuka masih membaca stik aslinya, jadi terlihat dobel.");
+        ui.label(RichText::new(tr!("One more step: reconnect {}", "Satu langkah lagi: sambungkan ulang {}", j.nama)).strong());
+        ui.label(tl("Otherwise Chrome or games that are already open keep reading the real controller and see it twice.", "Tanpa ini, Chrome atau game yang sudah terbuka masih membaca stik aslinya, jadi terlihat dobel."));
         match j.alamat {
-            Some(a) => if ui.button("Putuskan Bluetooth stik ini").clicked() {
-                if let Err(e) = bluetooth::putuskan(a) { galat = Some(format!("Stik gagal diputus (kode {e}). Matikan stiknya secara manual, lalu nyalakan lagi.")); }
+            Some(a) => if ui.button(tl("Disconnect this controller's Bluetooth", "Putuskan Bluetooth stik ini")).clicked() {
+                if let Err(e) = bluetooth::putuskan(a) { galat = Some(tr!("Could not disconnect the controller (code {e}). Turn it off yourself, then on again.", "Stik gagal diputus (kode {e}). Matikan stiknya secara manual, lalu nyalakan lagi.")); }
             },
-            None => { ui.label("Cabut stiknya, tunggu sebentar, lalu colok lagi."); }
+            None => { ui.label(tl("Unplug the controller, wait a moment, then plug it back in.", "Cabut stiknya, tunggu sebentar, lalu colok lagi.")); }
         }
     });
     galat
 }
 
 fn tombol_utama(ui: &mut egui::Ui, jalan: bool, mulai: &str, boleh: bool) -> bool {
-    let (t, w) = if jalan { ("Hentikan", MERAH) } else { (mulai, BIRU) };
+    let (t, w) = if jalan { (tl("Stop", "Hentikan"), MERAH) } else { (mulai, BIRU) };
     ui.add_enabled(boleh, egui::Button::new(RichText::new(t).size(16.0).color(Color32::WHITE)).fill(w).min_size(Vec2::new(110.0, 32.0))).clicked()
 }
 
 fn tanda_tekan(ui: &mut egui::Ui, s: Option<Stik>) {
-    match s { None => { ui.colored_label(MERAH, "tidak terbaca"); } Some(s) if s.bit() != 0 => { ui.colored_label(BIRU, "ditekan"); } _ => {} }
+    match s { None => { ui.colored_label(MERAH, tl("not readable", "tidak terbaca")); } Some(s) if s.bit() != 0 => { ui.colored_label(BIRU, tl("pressed", "ditekan")); } _ => {} }
 }
 
 fn kotak_stik(ui: &mut egui::Ui, kini: bool, judul: &str, rincian: &str, kanan: impl FnOnce(&mut egui::Ui)) {
@@ -824,7 +835,8 @@ fn main() {
     let arg = std::env::args().nth(1).unwrap_or_default();
     if arg == "--check-start" { std::process::exit(BISA_JALAN); }
     let diperbarui = arg == "--updated";
-    if !satu_satunya(diperbarui) { kotak("StikRemap sudah terbuka."); return; }
+    bahasa::atur(konfig::bahasa_tersimpan());
+    if !satu_satunya(diperbarui) { kotak(tl("StikRemap is already open.", "StikRemap sudah terbuka.")); return; }
     let opsi = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default().with_inner_size([830.0, 840.0]).with_min_inner_size([810.0, 420.0]).with_icon(ikon()),
         ..Default::default()
@@ -838,5 +850,5 @@ fn main() {
         cc.egui_ctx.set_theme(tema(a.konfig.gelap));
         Ok(Box::new(a))
     }));
-    if let Err(e) = hasil { kotak(&format!("StikRemap gagal dibuka: {e}")); }
+    if let Err(e) = hasil { kotak(&tr!("StikRemap could not open: {e}", "StikRemap gagal dibuka: {e}")); }
 }

@@ -1,4 +1,5 @@
 //! Panel uji bergaya penguji gamepad: nilai tombol, analog, dan gambar stik.
+use stik_remap::{bahasa::tl, tr};
 use eframe::egui::{self, epaint::CubicBezierShape, pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 use stik_remap::{Stik, LT, RT, TOMBOL};
 
@@ -48,7 +49,7 @@ pub fn kartu(ui: &mut Ui, s: &Stik, pernah: Option<u32>) {
             if ditekan { p.rect_filled(r, CornerRadius::same(4), BIRU); }
             p.rect_filled(Rect::from_min_size(r.min, vec2(4.0, r.height())), CornerRadius::same(1), garis);
             let (label, angka) = if ditekan { (Color32::WHITE, Color32::WHITE) } else { (vis.weak_text_color(), vis.strong_text_color()) };
-            p.text(r.min + vec2(9.0, 3.0), Align2::LEFT_TOP, nama, FontId::proportional(11.0), label);
+            p.text(r.min + vec2(9.0, 3.0), Align2::LEFT_TOP, stik_remap::label(nama), FontId::proportional(11.0), label);
             p.text(r.min + vec2(9.0, 17.0), Align2::LEFT_TOP, format!("{v:.2}"), FontId::proportional(15.0), angka);
             if i % 6 == 5 { ui.end_row(); }
         }
@@ -57,13 +58,13 @@ pub fn kartu(ui: &mut Ui, s: &Stik, pernah: Option<u32>) {
 
 pub fn analog(ui: &mut Ui, s: &Stik, k: Option<&Kebundaran>) {
     ui.horizontal(|ui| {
-        for (judul, x, y, sektor) in [("Analog L", s.lx, s.ly, k.map(|k| &k.kiri)), ("Analog R", s.rx, s.ry, k.map(|k| &k.kanan))] {
+        for (judul, x, y, sektor) in [(tl("Stick L", "Analog L"), s.lx, s.ly, k.map(|k| &k.kiri)), (tl("Stick R", "Analog R"), s.rx, s.ry, k.map(|k| &k.kanan))] {
             ui.vertical(|ui| {
                 ui.set_width(74.0);
                 ui.spacing_mut().item_spacing.y = 2.0;
                 ui.weak(judul);
                 for (n, v) in [("X", x), ("Y", y)] { ui.weak(RichText::new(n).small()); ui.label(RichText::new(format!("{:.3}", satuan(v))).size(15.0)); }
-                if let Some(sektor) = sektor { ui.label(galat(sektor).map_or("Putar penuh".into(), |g| format!("Galat {g:.1}%"))); }
+                if let Some(sektor) = sektor { ui.label(galat(sektor).map_or(tl("Rotate fully", "Putar penuh").into(), |g| tr!("Error {g:.1}%", "Galat {g:.1}%"))); }
             });
             let (r, _) = ui.allocate_exact_size(Vec2::splat(112.0), Sense::hover());
             let (c, jari) = (r.center(), 50.0);

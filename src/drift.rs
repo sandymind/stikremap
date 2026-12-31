@@ -1,4 +1,5 @@
 //! Pemeriksaan drift analog: posisi saat dilepas, getaran nilai, dan kembalinya ke tengah.
+use crate::{bahasa::tl, tr};
 use crate::Stik;
 
 /// Lama diam yang dicatat (detik), sesudah jeda supaya jari sempat lepas.
@@ -24,15 +25,15 @@ impl Hasil {
     /// Deadzone (persen) yang menutupi drift ini, dibulatkan ke atas per 5.
     pub fn deadzone(&self) -> u32 { (((self.pusat + self.goyang / 2.0) * 100.0 + 2.0) / 5.0).ceil() as u32 * 5 }
     pub fn judul(&self) -> &'static str {
-        match self.tingkat { Tingkat::Normal => "Tidak drift", Tingkat::Ringan => "Drift ringan", Tingkat::Sedang => "Drift sedang", Tingkat::Parah => "Drift parah" }
+        match self.tingkat { Tingkat::Normal => tl("No drift", "Tidak drift"), Tingkat::Ringan => tl("Slight drift", "Drift ringan"), Tingkat::Sedang => tl("Moderate drift", "Drift sedang"), Tingkat::Parah => tl("Severe drift", "Drift parah") }
     }
     pub fn saran(&self) -> String {
         let d = self.deadzone();
         match self.tingkat {
-            Tingkat::Normal => "Analog masih bagus, tidak perlu diganti.".into(),
-            Tingkat::Ringan => format!("Belum perlu diganti. Kalibrasi ulang stiknya, atau atur deadzone di game sekitar {d}%."),
-            Tingkat::Sedang => format!("Coba kalibrasi dan bersihkan sela analog dengan contact cleaner. Sementara itu atur deadzone di game sekitar {d}%. Kalau tetap sama, ganti analognya."),
-            Tingkat::Parah => "Sebaiknya ganti modul analognya. Pilih yang cocok dengan model stik; jenis Hall effect atau TMR lebih tahan drift. Penggantiannya perlu solder, jadi bawa ke tukang servis bila belum terbiasa.".into(),
+            Tingkat::Normal => tl("The stick is fine, no need to replace it.", "Analog masih bagus, tidak perlu diganti.").into(),
+            Tingkat::Ringan => tr!("No need to replace it yet. Recalibrate the controller, or set a deadzone of about {d}% in the game.", "Belum perlu diganti. Kalibrasi ulang stiknya, atau atur deadzone di game sekitar {d}%."),
+            Tingkat::Sedang => tr!("Try recalibrating, and clean around the stick with contact cleaner. Meanwhile, set a deadzone of about {d}% in the game. If nothing changes, replace the stick.", "Coba kalibrasi dan bersihkan sela analog dengan contact cleaner. Sementara itu atur deadzone di game sekitar {d}%. Kalau tetap sama, ganti analognya."),
+            Tingkat::Parah => tl("Replace the stick module. Pick one that fits your controller model; Hall effect and TMR types resist drift better. It usually needs soldering, so take it to a repair shop if you are not used to that.", "Sebaiknya ganti modul analognya. Pilih yang cocok dengan model stik; jenis Hall effect atau TMR lebih tahan drift. Penggantiannya perlu solder, jadi bawa ke tukang servis bila belum terbiasa.").into(),
         }
     }
 }

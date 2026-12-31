@@ -4,55 +4,59 @@
 
 # StikRemap
 
-**Tombol stik rusak? Pindahkan ke tombol lain.**<br>
-Aplikasi Windows gratis untuk memperbaiki, mengonversi, dan menguji stik game.
+**Broken controller button? Move it to another one.**<br>
+A free Windows app that fixes, converts, and tests game controllers.
 
-<a href="https://github.com/sandymind/stikremap/releases/latest/download/StikRemap.exe"><img src="https://img.shields.io/badge/Unduh-Windows-3B82F6?style=for-the-badge" alt="Unduh untuk Windows" height="40"></a>
+<a href="https://github.com/sandymind/stikremap/releases/latest/download/StikRemap.exe"><img src="https://img.shields.io/badge/Download-Windows-3B82F6?style=for-the-badge" alt="Download for Windows" height="40"></a>
 
-Windows 10/11 (64-bit) · satu file exe, tanpa instalasi
+Windows 10/11 (64-bit) · one exe file, no installer · English and Indonesian
 
-<img src="docs/layar.png" width="760" alt="Tab Uji hasil akhir: nilai tiap tombol, posisi analog, dan gambar stik yang menyala sesuai tombol">
+[Baca dalam Bahasa Indonesia](README.id.md)
+
+<img src="docs/screenshot.png" width="760" alt="The Test the result tab: the value of every button, the stick positions, and a controller drawing that lights up as you press">
 
 </div>
 
-## Yang bisa dilakukan
+## What it does
 
-- **Memindahkan tombol rusak.** Misalnya LB mati, lalu tombol belakang yang mengirim L3 dijadikan LB. Kombinasi tombol juga bisa.
-- **Mengonversi stik non-Xbox ke Xbox (XInput).** Untuk stik PS4, PS5, stik USB lama, atau stik Bluetooth yang terbaca sebagai DualShock 4.
-- **Menguji stik.** Semua tombol, posisi analog, kebundaran, dan getaran.
-- **Memeriksa drift analog**, lengkap dengan saran: cukup atur deadzone, dibersihkan, atau diganti.
-- **Memberi tahu** saat stik tersambung atau terputus.
-- **Memperbarui diri** dengan satu klik saat ada versi baru.
+- **Moves a broken button.** For example, if LB is dead, a back button that sends L3 can become LB. Button combinations work too.
+- **Converts non-Xbox controllers to Xbox (XInput).** For PS4, PS5, older USB controllers, and Bluetooth controllers that show up as a DualShock 4.
+- **Tests controllers.** Every button, stick position, circularity, and vibration.
+- **Checks for stick drift**, with advice: set a deadzone, clean it, or replace it.
+- **Notifies you** when a controller connects or disconnects.
+- **Updates itself** in one click when a new version is out.
 
-## Cara memasang
+## Installing
 
-1. Pasang [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest). Driver ini **wajib**, karena StikRemap membuat stik Xbox virtual.
-2. Pasang [HidHide](https://github.com/nefarius/HidHide/releases/latest), lalu restart PC. Ini **disarankan**, supaya game tidak melihat stik asli dan stik virtual sekaligus.
-3. Unduh [StikRemap.exe](https://github.com/sandymind/stikremap/releases/latest/download/StikRemap.exe), simpan di folder biasa seperti Documents, lalu buka. Pengaturannya disimpan di folder yang sama.
+1. Install [ViGEmBus](https://github.com/nefarius/ViGEmBus/releases/latest). This driver is **required**, because StikRemap creates a virtual Xbox controller.
+2. Install [HidHide](https://github.com/nefarius/HidHide/releases/latest), then restart the PC. This is **recommended**, so games don't see the real and the virtual controller at the same time.
+3. Download [StikRemap.exe](https://github.com/sandymind/stikremap/releases/latest/download/StikRemap.exe), put it in a normal folder such as Documents, and open it. Its settings are saved in the same folder.
 
-Kalau muncul *"Windows protected your PC"*, klik **More info → Run anyway**. Exe ini belum memakai tanda tangan digital.
+If *"Windows protected your PC"* appears, click **More info → Run anyway**. The exe is not code-signed yet.
 
-## Game atau browser melihat dua stik?
+The app opens in English. To switch, click **Indonesia** at the top right.
 
-Program yang sudah terbuka masih memegang stik aslinya. Sambungkan ulang stiknya setelah StikRemap aktif; untuk stik Bluetooth ada tombol **Putuskan Bluetooth stik ini**. Paling mudah: buka StikRemap lebih dulu, baru nyalakan stiknya.
+## Does a game or browser see two controllers?
 
-## Batasan
+Programs that were already open keep hold of the real controller. Reconnect the controller after StikRemap is active; for Bluetooth controllers there is a **Disconnect this controller's Bluetooth** button. The easiest way is to open StikRemap first, then turn the controller on.
 
-- Windows hanya mendukung 4 stik Xbox sekaligus, termasuk stik virtual.
-- Getaran game diteruskan ke stik mode Xbox saja, belum ke stik hasil konversi.
-- Stik asli disembunyikan hanya selama StikRemap aktif, dan muncul lagi saat aplikasi ditutup.
+## Limits
 
-## Membangun sendiri
+- Windows supports only 4 Xbox controllers at once, virtual ones included.
+- Game vibration is passed on only to controllers in Xbox mode, not yet to converted ones.
+- The real controller is hidden only while StikRemap is active, and comes back when you close the app.
 
-Butuh [Rust](https://rustup.rs/) (MSVC) di Windows.
+## Building it yourself
+
+You need [Rust](https://rustup.rs/) (MSVC) on Windows.
 
 ```powershell
 cargo build --release
 cargo test
 ```
 
-`cargo run --example uji` menguji perbaikan tombol dari ujung ke ujung dengan stik virtual (butuh ViGEmBus).
+`cargo run --example uji` tests button fixing end to end with a virtual controller (needs ViGEmBus).
 
 ---
 
-Dibuat oleh **Sandy Mind** · [sandymind.my.id](http://sandymind.my.id/) · Dukung lewat [Saweria](https://saweria.co/sandymind)
+Made by **Sandy Mind** · [sandymind.my.id](http://sandymind.my.id/) · Support via [Saweria](https://saweria.co/sandymind)

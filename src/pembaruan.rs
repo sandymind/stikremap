@@ -1,5 +1,6 @@
 //! Update dari GitHub Releases: cek versi, unduh, cocokkan SHA-256, uji jalan, lalu tukar exe.
 //! Windows mengizinkan exe yang sedang berjalan diganti namanya, jadi selalu ada satu exe yang utuh.
+use crate::{bahasa::tl, tr};
 use sha2::{Digest, Sha256};
 use std::{fs, io::{Read, Write}, os::windows::process::CommandExt, path::{Path, PathBuf}, process::Command, sync::{Arc, Mutex}, thread::sleep, time::{Duration, Instant}};
 
@@ -55,33 +56,33 @@ fn cari() -> Result<Option<Rilis>, String> {
 fn samping(exe: &Path, jenis: &str) -> PathBuf { exe.with_file_name(format!("{}.{jenis}.exe", exe.file_stem().unwrap_or_default().to_string_lossy())) }
 
 fn unduh(r: &Rilis, ke: &Path, maju: impl Fn(u8)) -> Result<(), String> {
-    let mut jawab = agen(1800).get(&r.unduh).call().map_err(|e| format!("Unduhan gagal: {e}"))?;
+    let mut jawab = agen(1800).get(&r.unduh).call().map_err(|e| tr!("Download failed: {e}", "Unduhan gagal: {e}"))?;
     let mut isi = jawab.body_mut().as_reader();
-    let mut f = fs::File::create(ke).map_err(|e| format!("Folder StikRemap tidak bisa ditulisi: {e}"))?;
+    let mut f = fs::File::create(ke).map_err(|e| tr!("Can't write to the StikRemap folder: {e}", "Folder StikRemap tidak bisa ditulisi: {e}"))?;
     let (mut hash, mut total, mut buf) = (Sha256::new(), 0u64, vec![0u8; 64 * 1024]);
     loop {
-        let n = isi.read(&mut buf).map_err(|e| format!("Unduhan terputus: {e}"))?;
+        let n = isi.read(&mut buf).map_err(|e| tr!("Download interrupted: {e}", "Unduhan terputus: {e}"))?;
         if n == 0 { break; }
         total += n as u64;
-        if total > r.ukuran { return Err("Ukuran unduhan tidak cocok.".into()); }
+        if total > r.ukuran { return Err(tl("The download has the wrong size.", "Ukuran unduhan tidak cocok.").into()); }
         hash.update(&buf[..n]);
-        f.write_all(&buf[..n]).map_err(|e| format!("Gagal menyimpan: {e}"))?;
+        f.write_all(&buf[..n]).map_err(|e| tr!("Could not save: {e}", "Gagal menyimpan: {e}"))?;
         maju((total * 100 / r.ukuran) as u8);
     }
-    f.sync_all().map_err(|e| format!("Gagal menyimpan: {e}"))?;
+    f.sync_all().map_err(|e| tr!("Could not save: {e}", "Gagal menyimpan: {e}"))?;
     let sha: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
-    if total != r.ukuran || sha != r.sha { return Err("File unduhan rusak, jadi tidak dipasang.".into()); }
+    if total != r.ukuran || sha != r.sha { return Err(tl("The download is damaged, so it was not installed.", "File unduhan rusak, jadi tidak dipasang.").into()); }
     Ok(())
 }
 
 fn coba_jalan(exe: &Path) -> Result<(), String> {
-    let mut p = Command::new(exe).arg("--check-start").creation_flags(0x0800_0000).spawn().map_err(|e| format!("Versi baru tidak bisa dijalankan: {e}"))?;
+    let mut p = Command::new(exe).arg("--check-start").creation_flags(0x0800_0000).spawn().map_err(|e| tr!("The new version can't run: {e}", "Versi baru tidak bisa dijalankan: {e}"))?;
     let mulai = Instant::now();
     loop {
         match p.try_wait() {
             Ok(Some(k)) if k.code() == Some(BISA_JALAN) => return Ok(()),
             Ok(None) if mulai.elapsed() < Duration::from_secs(30) => sleep(Duration::from_millis(100)),
-            _ => { let _ = p.kill(); let _ = p.wait(); return Err("Versi baru tidak bisa dijalankan di komputer ini.".into()); }
+            _ => { let _ = p.kill(); let _ = p.wait(); return Err(tl("The new version can't run on this computer.", "Versi baru tidak bisa dijalankan di komputer ini.").into()); }
         }
     }
 }
@@ -89,11 +90,11 @@ fn coba_jalan(exe: &Path) -> Result<(), String> {
 fn tukar(exe: &Path) -> Result<(), String> {
     let (baru, lama) = (samping(exe, "new"), samping(exe, "old"));
     let _ = fs::remove_file(&lama);
-    fs::rename(exe, &lama).map_err(|e| format!("Gagal memasang: {e}"))?;
+    fs::rename(exe, &lama).map_err(|e| tr!("Could not install: {e}", "Gagal memasang: {e}"))?;
     // Antivirus bisa menahan file baru sebentar.
     for _ in 0..20 { if fs::rename(&baru, exe).is_ok() { return Ok(()); } sleep(Duration::from_millis(250)); }
     let _ = fs::rename(&lama, exe);
-    Err("Gagal memasang: file baru ditahan program lain.".into())
+    Err(tl("Could not install: another program is holding the new file.", "Gagal memasang: file baru ditahan program lain.").into())
 }
 
 pub struct Pembaruan { exe: PathBuf, k: Arc<Mutex<Keadaan>> }

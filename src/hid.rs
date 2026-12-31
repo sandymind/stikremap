@@ -1,5 +1,6 @@
 //! Pengenalan stik yang tersambung, dan pembacaan stik non-XInput langsung lewat HID.
 //! HID dipakai karena, tidak seperti Windows.Gaming.Input, tetap terbaca saat game berada di depan.
+use crate::{bahasa::tl};
 use crate::{Stik, LT, RT};
 use std::{ffi::c_void, mem::{size_of, zeroed}, ptr::{null, null_mut}, sync::{atomic::{AtomicBool, Ordering::Relaxed}, Arc, Mutex}, time::Duration};
 use windows_sys::Win32::{
@@ -26,10 +27,10 @@ impl Info {
     /// Perangkat yang perlu disembunyikan. Stik XInput juga dibaca lewat perangkat induknya.
     pub fn untuk_disembunyikan(&self) -> Vec<&str> { if self.xinput { vec![&self.hid, &self.induk] } else { vec![&self.hid] } }
     pub fn nama(&self) -> String {
-        match model(self.vid, self.pid) { Some(m) => m.into(), None if !self.produk.is_empty() => self.produk.clone(), None => "Stik tanpa nama".into() }
+        match model(self.vid, self.pid) { Some(m) => m.into(), None if !self.produk.is_empty() => self.produk.clone(), None => tl("Unnamed controller", "Stik tanpa nama").into() }
     }
     pub fn merek(&self) -> String {
-        match merek(self.vid) { Some(m) => m.into(), None if !self.pabrik.is_empty() => self.pabrik.clone(), None => "Merek tidak dikenal".into() }
+        match merek(self.vid) { Some(m) => m.into(), None if !self.pabrik.is_empty() => self.pabrik.clone(), None => tl("Unknown brand", "Merek tidak dikenal").into() }
     }
 }
 
@@ -39,7 +40,7 @@ pub fn merek(vid: u16) -> Option<&'static str> {
         0x2DC8 => "8BitDo", 0x1532 => "Razer", 0x0E6F => "PDP", 0x20D6 | 0x24C6 => "PowerA", 0x0F0D => "Hori",
         0x044F => "Thrustmaster", 0x0738 => "Mad Catz", 0x1038 => "SteelSeries", 0x28DE => "Valve", 0x0B05 => "ASUS",
         0x146B | 0x3285 => "Nacon", 0x10F5 => "Turtle Beach", 0x0955 => "NVIDIA", 0x18D1 => "Google", 0x1949 => "Amazon",
-        0x11C0 | 0x20BC => "Betop", 0x2563 => "ShanWan", 0x0079 => "DragonRise (chip stik generik)", 0x0810 => "Stik USB generik",
+        0x11C0 | 0x20BC => "Betop", 0x2563 => "ShanWan", 0x0079 => tl("DragonRise (generic controller chip)", "DragonRise (chip stik generik)"), 0x0810 => tl("Generic USB controller", "Stik USB generik"),
         _ => return None,
     })
 }

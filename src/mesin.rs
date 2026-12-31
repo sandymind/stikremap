@@ -1,4 +1,5 @@
 //! Utas latar yang menyalin stik asli ke stik virtual sambil menerapkan mapping.
+use crate::{bahasa::tl, tr};
 use crate::{baca, getar, hid::Hid, slot_terisi, tunggu_slot_baru, Aturan, Stik};
 use std::sync::{atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::Relaxed}, Arc, Mutex};
 use std::{thread::{sleep, JoinHandle}, time::Duration};
@@ -80,15 +81,15 @@ impl Drop for Tanda {
 
 impl Bersama {
     fn jalan(self: &Arc<Self>, mut sumber: Sumber) -> Result<(), String> {
-        let klien = Client::connect().map_err(|_| "ViGEmBus belum terpasang atau tidak bisa dibuka".to_string())?;
+        let klien = Client::connect().map_err(|_| tl("ViGEmBus is not installed or could not be opened", "ViGEmBus belum terpasang atau tidak bisa dibuka").to_string())?;
         let mut tanda = Tanda(None);
         let mut target = Xbox360Wired::new(klien, TargetId::XBOX360_WIRED);
         let pasang = kunci();
         let sebelum = slot_terisi();
-        if !match &sumber { Sumber::XInput(s) => sebelum[*s as usize], Sumber::Hid(h) => h.baca().is_some() } { return Err("stik yang dipilih sudah tidak tersambung".into()); }
-        target.plugin().map_err(|e| format!("gagal membuat stik virtual: {e}"))?;
-        target.wait_ready().map_err(|e| format!("stik virtual tidak siap: {e}"))?;
-        let virt = tunggu_slot_baru(sebelum).ok_or("stik virtual tidak mendapat slot (Windows hanya mendukung 4 stik)")?;
+        if !match &sumber { Sumber::XInput(s) => sebelum[*s as usize], Sumber::Hid(h) => h.baca().is_some() } { return Err(tl("the selected controller is no longer connected", "stik yang dipilih sudah tidak tersambung").into()); }
+        target.plugin().map_err(|e| tr!("could not create the virtual controller: {e}", "gagal membuat stik virtual: {e}"))?;
+        target.wait_ready().map_err(|e| tr!("the virtual controller is not ready: {e}", "stik virtual tidak siap: {e}"))?;
+        let virt = tunggu_slot_baru(sebelum).ok_or(tl("no slot left for the virtual controller (Windows supports only 4)", "stik virtual tidak mendapat slot (Windows hanya mendukung 4 stik)"))?;
         VIRTUAL.fetch_or(1 << virt, Relaxed);
         tanda.0 = Some(virt);
         drop(pasang);
@@ -100,7 +101,7 @@ impl Bersama {
             n.spawn_thread(move |_, d| if let Some(s) = isi(&b.asli) { getar(s, d.large_motor, d.small_motor) });
         }
 
-        let putus = |e| format!("stik virtual terputus: {e}");
+        let putus = |e| tr!("the virtual controller was disconnected: {e}", "stik virtual terputus: {e}");
         let mut terkirim = None;
         while !self.berhenti.load(Relaxed) {
             if let Some(s) = match &sumber { Sumber::XInput(s) => baca(*s), Sumber::Hid(h) => h.baca() } {

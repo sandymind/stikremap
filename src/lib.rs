@@ -1,4 +1,5 @@
 //! Logika mapping tombol dan akses XInput.
+pub mod bahasa;
 pub mod beritahu;
 pub mod bluetooth;
 pub mod drift;
@@ -7,6 +8,8 @@ pub mod hidhide;
 pub mod konfig;
 pub mod mesin;
 pub mod pembaruan;
+
+use bahasa::tl;
 
 pub const LT: u32 = 1 << 16;
 pub const RT: u32 = 1 << 17;
@@ -23,8 +26,13 @@ pub const TOMBOL: [(&str, u32); 17] = [
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Aturan { pub dari: u32, pub ke: u32 }
 
+/// Nama tombol untuk ditampilkan; nama di `TOMBOL` dipakai di berkas pengaturan.
+pub fn label(n: &'static str) -> &'static str {
+    match n { "ATAS" => tl("UP", n), "BAWAH" => tl("DOWN", n), "KIRI" => tl("LEFT", n), "KANAN" => tl("RIGHT", n), _ => n }
+}
+
 pub fn nama(bit: u32) -> String {
-    TOMBOL.iter().filter(|t| bit & t.1 != 0).map(|t| t.0).collect::<Vec<_>>().join("+")
+    TOMBOL.iter().filter(|t| bit & t.1 != 0).map(|t| label(t.0)).collect::<Vec<_>>().join("+")
 }
 
 fn baca_tombol(teks: &str) -> Result<u32, String> {
